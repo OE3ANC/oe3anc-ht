@@ -34,3 +34,22 @@ User reported successful TX decode on another HT after enabling Ignore carrier; 
 | ID | Status | Deliverable and acceptance | Dependencies / evidence |
 |---|---|---|---|
 | M9 | DONE | C62 RX LED follows KISS carrier/squelch state while packet capture stays continuous and speaker muted; clear on stop/TX/exit, preserve errors and voice/M17 behavior. Focused regression, independent C++ review, paired release gate and local handoff. | Full gate m9-full-gate.log PASS (C62 radio 30/30, 46 render comparisons); m9-led-open.log and m9-led-close.log fault checks PASS; independent review_modem_led clear. Matching package metadata refreshed after commit; no push/hardware actions. |
+
+
+## Fusion DN / AMBE simplex proof of concept
+
+Implementation approved 2026-10-18. FT-5D is the independent bench peer. Default
+editable callsign N0CALL; TX DG-ID 00, RX accepts all by default with optional
+filter. Development menu uses selected channel frequencies/power; physical PTT
+holds TX and release stops it. Target live microphone AMBE encoding and speaker
+decoding, with generated fixed test audio as an unverified reference until FT-5D
+decodes it. Frame/metadata RX remains useful without working voice. No user
+recordings required to begin. Repeater testing deferred; no claim of repeater
+support. DMR tests/support stay shelved; no VW/WIRES-X, hardware mods or publishing.
+Branch codex/fusion-dn from main 473461d, preserving other work branches.
+
+| ID | Status | Deliverable and acceptance | Evidence |
+|---|---|---|---|
+| F1 | DONE | Portable DN framing/FEC/modulation/demodulation and pinned AMBE payload integration. Independent reference vectors, error/malformed-input checks and codec smoke/performance measurements; review before commit. | Full paired gate build/fusion/f1-full-gate.log PASS (46 render pairs), f1-sanitizers.log PASS, independent review_fusion_core clear after long-run timing fix. Target throughput/RF still pending. |
+| F2 | READY | Controller-owned audio/RF worker and Development UI/settings/statistics, bounded TX and independent PTT/fault/power shutdown, metadata fallback; focused integration tests and review. | F1 |
+| F3 | READY | Full paired checks, independent final review, verified firmware/companion packages and FT-5D simplex bench guide. Report physical interoperability as pending. | F2 |

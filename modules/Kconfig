@@ -71,6 +71,11 @@ config HT_M17_PROTOCOL
     depends on CPP
     default y
 
+config HT_FUSION_PROTOCOL
+    bool "Fusion DN framing, modem and AMBE codec"
+    depends on CPP
+    default y if !ZTEST
+
 config HT_CODEC2
     bool "Codec2 3200 voice"
     depends on HT_M17_PROTOCOL

@@ -81,6 +81,7 @@ def check(dependencies, tag, base_path, skip_tests=False):
     expected = companion_release.metadata(tag)
     if not skip_tests:
         run(sys.executable, '-m', 'unittest', 'discover', '-s', 'tests/modem', '-v')
+        run(sys.executable, ROOT / 'tools/test_fusion.py')
         for script in (
             'tests/build/test_build.py',
             'tests/build/test_ci.py',
