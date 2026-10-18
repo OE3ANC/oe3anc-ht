@@ -1275,3 +1275,96 @@ ZTEST(radio, test_limit_command_held_timeout_requires_release_before_change) {
     radio_ptt(false);
     radio_service();
 }
+
+static RadioCommand fusion_command() {
+    const auto state = radio_snapshot();
+    RadioCommand command;
+    command.kind = CommandKind::Fusion;
+    command.fusion_enabled = true;
+    command.expected_generation = state.generation;
+    command.expected_revision = state.configuration_revision;
+    command.selection = state.selection;
+    command.fusion_epoch = radio_fusion_epoch();
+    command.fusion_ptt_sequence = radio_ptt_press_sequence();
+    return command;
+}
+
+ZTEST(radio, test_fusion_stop_invalidates_queued_enable_and_disarms_held_ptt) {
+    auto command = fusion_command();
+    zassert_ok(radio_submit(command));
+    radio_fusion_stop();
+    radio_service();
+    zassert_equal(radio_snapshot().command_error, -ESTALE);
+    zassert_false(radio_snapshot().fusion_enabled);
+    execute(fusion_command());
+    zassert_true(radio_snapshot().fusion_enabled);
+    radio_ptt(true);
+    radio_service();
+    zassert_true(emulator_transmitting());
+    radio_fusion_stop();
+    radio_service();
+    zassert_false(emulator_transmitting());
+    zassert_false(radio_snapshot().fusion_enabled);
+    radio_service();
+    zassert_false(emulator_transmitting());
+    radio_ptt(false);
+    radio_service();
+}
+
+ZTEST(radio, test_fusion_validates_settings_and_never_overrides_inhibit) {
+    auto command = fusion_command();
+    command.fusion_settings.tx_dgid = 100;
+    execute(command);
+    zassert_equal(radio_snapshot().command_error, -EINVAL);
+    zassert_false(radio_snapshot().fusion_enabled);
+    RadioConfig config;
+    config.tx_inhibit = true;
+    zassert_ok(radio_start(config));
+    execute(fusion_command());
+    radio_ptt(true);
+    radio_service();
+    zassert_equal(radio_snapshot().ptt_error, -EPERM);
+    zassert_false(emulator_transmitting());
+    radio_ptt(false);
+    radio_service();
+}
+
+ZTEST(radio, test_fusion_ptt_and_power_invalidate_queued_enable) {
+    auto command = fusion_command();
+    zassert_ok(radio_submit(command));
+    radio_ptt(true);
+    radio_ptt(false);
+    radio_service();
+    zassert_equal(radio_snapshot().command_error, -ESTALE);
+    zassert_false(radio_snapshot().fusion_enabled);
+    execute(fusion_command());
+    zassert_true(radio_snapshot().fusion_enabled);
+    command = fusion_command();
+    zassert_ok(radio_submit(command));
+    radio_power(false);
+    radio_power(true);
+    radio_service();
+    zassert_false(radio_snapshot().fusion_enabled);
+    zassert_false(emulator_transmitting());
+    zassert_equal(radio_snapshot().phase, RadioPhase::Receiving);
+}
+
+ZTEST(radio, test_fusion_reference_completion_requires_release_and_config_resets_mode) {
+    auto command = fusion_command();
+    command.fusion_settings.source = FusionSource::Tone;
+    execute(command);
+    radio_ptt(true);
+    radio_service();
+    zassert_true(emulator_transmitting());
+    k_sleep(K_MSEC(5500));
+    radio_service();
+    zassert_false(emulator_transmitting());
+    radio_service();
+    zassert_false(emulator_transmitting());
+    radio_ptt(false);
+    radio_service();
+    RadioCommand configure;
+    configure.config = radio_snapshot().config;
+    execute(configure);
+    zassert_false(radio_snapshot().fusion_enabled);
+}

@@ -122,6 +122,19 @@ void UiModel::home(UiHome &view) const {
                    : "MON / squelch open");
         view.status = UiStatusColor::Accent;
     }
+    if (state_.fusion_enabled) {
+        view.mode = "DN";
+        snprintf(view.context, sizeof(view.context), "Fusion test / %.10s",
+                 state_.fusion_settings.callsign);
+        snprintf(view.settings, sizeof(view.settings), "DG%02u RX %s / %s",
+                 state_.fusion_settings.tx_dgid,
+                 state_.fusion_settings.rx_dgid_check ? "filter" : "all",
+                 state_.fusion_settings.source == FusionSource::Tone ? "tone" : "mic");
+        if (!view.transmitting && state_.fusion_status.callsign[0]) {
+            snprintf(view.activity, sizeof(view.activity), "RX %.10s",
+                     state_.fusion_status.callsign);
+        }
+    }
     if (notice_until_ > k_uptime_get()) {
         strcpy(view.context, notice_);
     }
@@ -173,7 +186,9 @@ void UiModel::home(UiHome &view) const {
 #endif
     const bool available = state_.phase == RadioPhase::Receiving && !state_.tx_timed_out &&
                            !radio_ptt_requested() && !command_pending() && !appearance_pending_;
-    if (available) {
+    if (state_.fusion_enabled && menu_group_ == 4) {
+        view.actions[0] = "BACK Stop";
+    } else if (available) {
         if (keypad_locked_) {
             view.actions[0] = "Hold * 1s";
             view.actions[1] = "to unlock";

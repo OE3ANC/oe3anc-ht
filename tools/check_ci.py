@@ -26,6 +26,7 @@ NATIVE_TESTS = (
     'codec2',
     'm17',
     'm17_mode',
+    'fusion_mode',
     'ui_home',
     'ui_menu',
     'ui_text',

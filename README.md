@@ -68,6 +68,8 @@ older firmware may not read settings saved by newer versions.
   an optional startup animation and chime, and a transmit time limit.
 - Physical PTT and companion connection available without a mode switch;
   PTT activates after a 300 ms hold.
+- Experimental Fusion DN simplex RX/TX test in Development, with software AMBE
+  and a fixed tone reference; FT-5D interoperability remains unverified.
 - Desktop emulator for exploring the radio interface.
 
 <img src="assets/screenshots/radio-vfo.png" alt="Emulator FM VFO Home" width="320">

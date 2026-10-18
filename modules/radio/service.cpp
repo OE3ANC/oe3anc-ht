@@ -26,6 +26,15 @@ static atomic_t peripheral_fault;
 static atomic_t controller_fault;
 static atomic_t power_active = 1;
 static atomic_t power_off;
+static atomic_t fusion_cancel_epoch;
+
+void radio_fusion_stop() {
+    atomic_inc(&fusion_cancel_epoch);
+}
+
+uint32_t radio_fusion_epoch() {
+    return static_cast<uint32_t>(atomic_get(&fusion_cancel_epoch));
+}
 
 // Lock order: state_mutex -> remote_lock. Independent producers take only
 // remote_lock; never call a mutex-taking radio API while holding it.
@@ -72,7 +81,7 @@ int radio_remote_ptt_press(uint64_t session, uint32_t token) {
     int error = !radio_power_requested() || !state.power_active                    ? -EHOSTDOWN
                 : state.fault || radio_latched_fault()                            ? -EIO
                 : atomic_get(&ptt_pressed) || state.phase != RadioPhase::Receiving ? -EBUSY
-                : state.modem_enabled                                             ? -EBUSY
+                : state.modem_enabled || state.fusion_enabled                     ? -EBUSY
                 : state.config.tx_inhibit                                         ? -EPERM
                 : state.config.mode == Mode::M17 && !valid_callsign(state.config.callsign)
                     ? -EINVAL
@@ -250,6 +259,7 @@ uint32_t radio_ptt_press_sequence() {
 void radio_power(bool active) {
     atomic_set(&power_active, active);
     if (!active) {
+        radio_fusion_stop();
         modem_disable();
         atomic_set(&power_off, 1);
         const auto key = k_spin_lock(&remote_lock);
@@ -286,6 +296,7 @@ bool radio_monitor_requested() {
 
 void radio_report_fault(int error) {
     if (error) {
+        radio_fusion_stop();
         modem_disable();
         atomic_cas(&peripheral_fault, 0, error < 0 ? error : -EIO);
         radio_ptt(false);

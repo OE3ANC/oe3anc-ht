@@ -1626,6 +1626,94 @@
       "wire": "0202020200020202010000000200000003000000094f4b204368616e6765094241434b20486f6d650750312050726576075032204e657874044d454e5519464d2052582074657374202f20756e74696c207265626f6f740a506f7765723a2031205700000c525820746f6e653a206f666600000c545820746f6e653a206f6666000011464d207765616b2042573a20342e30306b0000001300170001"
     },
     {
+      "name": "fusion-home",
+      "document": {
+        "screen": 0,
+        "theme": 0,
+        "contrast": 0,
+        "flags": 520,
+        "formCursor": 0,
+        "listReturn": 2,
+        "interruptions": 1,
+        "pttSequence": 2,
+        "monitorSequence": 3,
+        "actions": [
+          "OK Menu",
+          "BACK Quick",
+          "P1 Memory",
+          "P2 Save"
+        ],
+        "home": {
+          "identity": "VFO",
+          "name": "UHF SIMPLEX",
+          "context": "Fusion test / N0CALL",
+          "frequency": "433.500",
+          "settings": "DG00 RX all / mic",
+          "activity": "RX OE3ANC",
+          "battery": "7.40V",
+          "mode": "DN",
+          "status": 0,
+          "contextColor": 0,
+          "batteryColor": 0,
+          "bars": 4
+        }
+      },
+      "wire": "0200000008020002010000000200000003000000074f4b204d656e750a4241434b20517569636b095031204d656d6f727907503220536176650356464f0b5548462053494d504c455814467573696f6e2074657374202f204e3043414c4c073433332e353030114447303020525820616c6c202f206d6963095258204f4533414e4305372e34305602444e00000004"
+    },
+    {
+      "name": "fusion-menu",
+      "document": {
+        "screen": 2,
+        "theme": 2,
+        "contrast": 2,
+        "flags": 512,
+        "formCursor": 2,
+        "listReturn": 2,
+        "interruptions": 1,
+        "pttSequence": 2,
+        "monitorSequence": 3,
+        "actions": [
+          "OK Select",
+          "BACK Exit",
+          "P1 Prev",
+          "P2 Next"
+        ],
+        "list": {
+          "title": "FUSION DN TEST",
+          "detail": "PTT sends / BACK exits",
+          "rows": [
+            {
+              "name": "Fusion: on",
+              "prefix": "",
+              "suffix": ""
+            },
+            {
+              "name": "TX source: Mic",
+              "prefix": "",
+              "suffix": ""
+            },
+            {
+              "name": "Call: N0CALL",
+              "prefix": "",
+              "suffix": ""
+            },
+            {
+              "name": "TX DG-ID: 00",
+              "prefix": "",
+              "suffix": ""
+            }
+          ],
+          "cursor": 0,
+          "count": 18,
+          "ready": 1
+        },
+        "lines": {
+          "6": ""
+        }
+      },
+      "wire": "0202020200020202010000000200000003000000094f4b2053656c656374094241434b20457869740750312050726576075032204e6578740e465553494f4e20444e2054455354165054542073656e6473202f204241434b2065786974730a467573696f6e3a206f6e00000e545820736f757263653a204d696300000c43616c6c3a204e3043414c4c00000c54582044472d49443a2030300000000000120001"
+    },
+    {
       "name": "maximum-list",
       "document": {
         "screen": 6,

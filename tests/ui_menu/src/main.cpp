@@ -216,7 +216,7 @@ static void find(const char *name) {
         key(UiKey::Back);
     }
     const char *group = strstr(name, "FM ") || strstr(name, "LNA") || strstr(name, "RX ") ||
-                                strstr(name, "Codec") || strstr(name, "BK4819")
+                                strstr(name, "Codec") || strstr(name, "BK4819") || strstr(name, "Fusion")
                             ? "Development"
                         : strstr(name, "TX limit") || strstr(name, "callsign") ||
                                 strstr(name, "VFO step") || strstr(name, "VFO / Memory")
@@ -879,6 +879,85 @@ ZTEST(ui_menu, test_all_theme_contrast_status_screens_bounded) {
                           lv_color_hex(colors.white).full);
         }
     }
+}
+
+ZTEST(ui_menu, test_fusion_defaults_edit_cancel_and_ptt_exit) {
+    const auto initial = radio_snapshot();
+    find("Fusion DN test");
+    key(UiKey::Enter);
+    UiListPage page;
+    model.menu_page(page);
+    zassert_equal(strcmp(page.title, "FUSION DN TEST"), 0);
+    zassert_equal(strcmp(initial.fusion_settings.callsign, "N0CALL"), 0);
+    zassert_false(initial.fusion_settings.rx_dgid_check);
+    key(UiKey::Down); // Source draft is cancelled without changing the radio.
+    key(UiKey::Enter);
+    key(UiKey::Up);
+    key(UiKey::Back);
+    zassert_equal(radio_snapshot().fusion_settings.source, FusionSource::Microphone);
+    adjust(1);
+    tick();
+    zassert_equal(radio_snapshot().fusion_settings.source, FusionSource::Tone);
+    key(UiKey::Down); // Independent temporary callsign.
+    key(UiKey::Enter);
+    zassert_equal(model.screen(), UiScreen::Callsign);
+    for (unsigned i = 0; i < 6; ++i) {
+        key(UiKey::Erase);
+    }
+    for (const char *p = "OE3ANC"; *p; ++p) {
+        model.input({UiKey::Character, *p});
+    }
+    key(UiKey::Enter);
+    tick();
+    zassert_equal(model.screen(), UiScreen::Menu);
+    zassert_equal(strcmp(radio_snapshot().fusion_settings.callsign, "OE3ANC"), 0);
+    zassert_equal(strcmp(radio_snapshot().config.callsign, initial.config.callsign), 0);
+    key(UiKey::Up);
+    key(UiKey::Up);
+    key(UiKey::Enter);
+    tick();
+    zassert_true(radio_snapshot().fusion_enabled);
+    render("fusion-menu");
+    radio_ptt(true);
+    tick();
+    zassert_true(emulator_transmitting());
+    zassert_true(radio_snapshot().fusion_enabled);
+    UiHome home;
+    model.home(home);
+    zassert_true(home.visible);
+    zassert_equal(strcmp(home.mode, "DN"), 0);
+    render("fusion-transmitting");
+    // Back must stop RF even while the ordinary command path is busy.
+    model.input({UiKey::Back}, true);
+    tick();
+    zassert_false(radio_snapshot().fusion_enabled);
+    zassert_false(emulator_transmitting());
+    radio_ptt(false);
+    tick();
+    zassert_equal(radio_snapshot().config.mode, initial.config.mode);
+}
+
+ZTEST(ui_menu, test_fusion_queued_enable_cancel_and_stale_edit) {
+    find("Fusion DN test");
+    key(UiKey::Enter);
+    key(UiKey::Enter); // Queued enable, not serviced yet.
+    key(UiKey::Back);
+    tick();
+    zassert_false(radio_snapshot().fusion_enabled);
+    key(UiKey::Enter);
+    key(UiKey::Down);
+    key(UiKey::Enter);
+    key(UiKey::Up);
+    radio_ptt(true);
+    tick();
+    radio_ptt(false);
+    tick();
+    // PTT invalidated the source draft; Enter begins a fresh edit.
+    key(UiKey::Enter);
+    zassert_false(model.command_pending());
+    zassert_equal(radio_snapshot().fusion_settings.source, FusionSource::Microphone);
+    key(UiKey::Back);
+    key(UiKey::Back);
 }
 
 ZTEST(ui_menu, test_modem_menu_settings_back_and_ptt_exit) {

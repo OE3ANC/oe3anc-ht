@@ -11,12 +11,25 @@ static constexpr RadioCapabilities capabilities{
 static K_MUTEX_DEFINE(peripheral_mutex);
 static BackendStatus observation;
 static bool transmitting;
+static bool fusion_enabled;
+static FusionSettings fusion_settings;
+static int64_t fusion_started;
+
 static bool monitor;
 static RadioConfig configuration;
 static uint32_t tuned_frequency;
 static uint16_t registers[128];
 static int next_error;
 static atomic_t reset_requested;
+
+int backend_fusion(bool enabled, const FusionSettings &settings) {
+    if (!valid_fusion_settings(settings)) {
+        return -EINVAL;
+    }
+    fusion_enabled = enabled;
+    fusion_settings = settings;
+    return 0;
+}
 
 const RadioCapabilities &backend_capabilities() {
     return capabilities;
@@ -91,6 +104,7 @@ int backend_transmit(int64_t &started_ms) {
     }
     tuned_frequency = configuration.tx_frequency_hz;
     transmitting = true;
+    fusion_started = k_uptime_get();
     started_ms = k_uptime_get();
 #ifdef CONFIG_HT_MODEM
     if (modem_tx_requested()) {
@@ -131,6 +145,13 @@ void backend_stop() {
 BackendStatus backend_status() {
     k_mutex_lock(&peripheral_mutex, K_FOREVER);
     BackendStatus result = observation;
+    if (fusion_enabled) {
+        result.fusion_status.phase = transmitting ? FusionPhase::Transmitting : FusionPhase::Receiving;
+        if (transmitting && fusion_settings.source == FusionSource::Tone &&
+            k_uptime_get() - fusion_started >= 5400) {
+            result.fusion_status.phase = FusionPhase::Finished;
+        }
+    }
     if (monitor && !result.error) {
         result.rx_active = true;
     }

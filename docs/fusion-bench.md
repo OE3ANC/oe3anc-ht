@@ -1,0 +1,66 @@
+# Fusion DN simplex bench test
+
+This branch adds a volatile **Development → Fusion DN test** mode. The first
+independent peer is the Yaesu FT-5D. Automated framing, codec and simulated radio
+checks do not establish over-the-air interoperability or target CPU throughput.
+DMR work is shelved. Repeater operation, VW and WIRES-X are outside this test.
+
+Use the matching firmware and companion packages from the local Fusion handoff.
+Follow the normal backup/update procedure in the README; preserve the paired DSP
+image. The existing codeplug format and stored FM/M17 channel modes are unchanged.
+
+## Set up
+
+1. Select a simplex channel on the C62, with identical RX/TX frequencies and the
+   intended test power. Select the same frequency on the FT-5D and force **DN**
+   rather than analog or wide voice. Start with DG-ID 00 on the FT-5D.
+2. Open **Development → Fusion DN test**. Set the temporary callsign (default
+   N0CALL), TX DG-ID 00 and RX filter All. This callsign does not replace the
+   normal FM/M17 identity; the menu editor accepts up to nine characters.
+3. Keep RX audio on initially. Select **Fusion: on**. This starts continuous
+   discriminator reception and decoding; normal FM squelch does not gate samples.
+   The RX LED indicates accepted decoded-frame activity, not analog carrier.
+   Fusion is off at startup and leaving this submenu stops it.
+
+## First pass: receive
+
+Transmit a short DN voice message from the FT-5D. Note whether the C62 shows
+its callsign/DG-ID, increasing Frames, and intelligible speaker audio. Record
+Bad/CRC counts, Fixed triples, Codec error, Decode max and Codec overruns.
+
+If audio fails, turn RX audio off and repeat. Metadata decoding remains active,
+which separates modulation/framing results from the experimental voice codec.
+The frame counter includes valid frames rejected by the optional DG-ID filter;
+activity, source and speaker playback only follow accepted frames. CRC counters
+refer to data, and Fixed triples to corrected voice repetition triplets; neither
+is a measured voice BER. Unsupported AMBE signalling frames are muted.
+
+## Second pass: transmit reference, then live voice
+
+1. Choose **TX source: Tone** and hold physical PTT. The C62 sends a 200 ms
+   preamble, header, up to five seconds of preencoded 440 Hz audio, and terminator.
+   Report whether the FT-5D shows DN/callsign and produces a steady tone. This
+   reference uses the same experimental encoder offline: it is not an
+   independently verified AMBE recording.
+2. Choose **TX source: Mic**, hold PTT and speak. Release to stop. Report FT-5D
+   decoding/audio, Encode max, Codec error and Codec overruns. Each codec block
+   represents 20 ms. An encoder taking longer than this ends live TX; slow RX
+   decoding mutes audio while keeping frame decoding. Microphone TX is bounded
+   to 60 seconds even when the ordinary transmit limit is disabled.
+3. If the peer detects nothing, save an SDR IQ capture before changing settings.
+   TX level is relative PCM amplitude, not calibrated RF deviation. Default 50%
+   is amplitude 10000; polarity is adjustable. RX detects either polarity.
+
+Physical PTT uses the existing 300 ms shared-pin qualification. Release requests
+a bounded terminator/drain; Back exits through an independent cancellation path,
+including while TX or a queued enable is pending. A held PTT after exit must be
+released before normal voice TX can start. Power-off and faults also stop RF.
+The companion provides ordinary menu keys and diagnostics, without remote PTT or
+audio streaming. Settings are temporary and need reapplying after restart.
+
+## Report
+
+For each direction, record the build identity, frequency/power, source and DG-ID,
+peer display, whether audio is silent/noisy/intelligible, and the diagnostic
+counters and maximum codec times. FT-5D results and C62 timing remain pending
+until this physical test is performed.

@@ -63,6 +63,9 @@ int validate_config(const RadioConfig &config) {
 
 int RadioController::fail(int error) {
     modem_disable();
+    radio_fusion_stop();
+    state_.fusion_enabled = false;
+    backend_fusion(false, state_.fusion_settings);
     state_.modem_enabled = packet_tx_ = false;
     chime_active_ = false;
     backend_stop();
@@ -130,6 +133,8 @@ int RadioController::start(const RadioConfig &config, bool power_active,
     const uint32_t shutdown_sequence = state_.shutdown_sequence;
     const int64_t shutdown_ms = state_.shutdown_ms;
     modem_disable();
+    radio_fusion_stop();
+    backend_fusion(false, {});
     packet_tx_ = false;
     state_ = {};
     state_.shutdown_sequence = shutdown_sequence;
@@ -193,6 +198,9 @@ int RadioController::configure(const RadioConfig &config, const FmRxControls &co
 }
 
 int RadioController::execute(const RadioCommand &command) {
+    if (command.kind != CommandKind::Fusion && state_.fusion_enabled) {
+        stop_fusion();
+    }
     // A settings/channel operation discards packet authorization before any retune.
     if (command.kind != CommandKind::Modem && state_.modem_enabled) {
         stop_modem();
@@ -204,6 +212,40 @@ int RadioController::execute(const RadioCommand &command) {
         error = state_.fault;
     } else {
         switch (command.kind) {
+        case CommandKind::Fusion:
+#ifdef CONFIG_HT_FUSION_PROTOCOL
+            if (command.expected_generation != state_.generation ||
+                command.expected_revision != state_.configuration_revision ||
+                !same_selection(command.selection, state_.selection) ||
+                command.fusion_epoch != radio_fusion_epoch() ||
+                command.fusion_ptt_sequence != radio_ptt_press_sequence()) {
+                error = -ESTALE;
+            } else if (!valid_fusion_settings(command.fusion_settings)) {
+                error = -EINVAL;
+            } else if (state_.phase != RadioPhase::Receiving || ptt_ || radio_ptt_requested()) {
+                error = -EBUSY;
+            } else {
+                backend_stop();
+                error = backend_fusion(command.fusion_enabled, command.fusion_settings);
+                if (!error) {
+                    state_.fusion_enabled = command.fusion_enabled;
+                    state_.fusion_settings = command.fusion_settings;
+                    fusion_epoch_ = command.fusion_epoch;
+                    state_.receive_override = ReceiveOverride::Normal;
+                    radio_remote_session(0);
+                    error = backend_configure(state_.config, state_.fm_rx_controls);
+                    if (!error) {
+                        error = receive();
+                    }
+                    if (error) {
+                        fail(error);
+                    }
+                }
+            }
+#else
+            error = -ENOTSUP;
+#endif
+            break;
         case CommandKind::Modem:
 #ifdef CONFIG_HT_MODEM
             if (command.expected_generation != state_.generation ||
@@ -496,6 +538,11 @@ void RadioController::apply_ptt(bool pressed, bool remote) {
             receive();
             return;
         }
+        if (error == -ECANCELED && state_.fusion_enabled &&
+            fusion_epoch_ != radio_fusion_epoch()) {
+            stop_fusion();
+            return;
+        }
         if (error == -ECANCELED && !radio_power_requested()) {
             set_power(false);
             return;
@@ -511,7 +558,7 @@ void RadioController::apply_ptt(bool pressed, bool remote) {
         backend_stop();
         receive();
     } else if (pressed && state_.phase == RadioPhase::Receiving) {
-        if (!ptt_armed_) {
+        if (!ptt_armed_ || (remote && state_.fusion_enabled)) {
             state_.ptt_error = -EPERM;
             return;
         }
@@ -519,7 +566,8 @@ void RadioController::apply_ptt(bool pressed, bool remote) {
             state_.ptt_error = -EPERM;
             return;
         }
-        if (state_.config.mode == Mode::M17 && !valid_callsign(state_.config.callsign)) {
+        if (!state_.fusion_enabled && state_.config.mode == Mode::M17 &&
+            !valid_callsign(state_.config.callsign)) {
             state_.ptt_error = -EADDRNOTAVAIL;
             return;
         }
@@ -550,7 +598,13 @@ void RadioController::apply_ptt(bool pressed, bool remote) {
                 state_.config.transmit_limit_s
                     ? started_ms + static_cast<int64_t>(state_.config.transmit_limit_s) * 1000
                     : 0;
-            state_.tx_remaining_s = state_.config.transmit_limit_s;
+            if (state_.fusion_enabled) {
+                const int64_t limit = started_ms + 60000;
+                if (!tx_deadline_ms_ || tx_deadline_ms_ > limit) {
+                    tx_deadline_ms_ = limit;
+                }
+            }
+            state_.tx_remaining_s = tx_deadline_ms_ ? (tx_deadline_ms_ - started_ms) / 1000 : 0;
             state_.rx_active = false;
             memset(state_.received_callsign, 0, sizeof(state_.received_callsign));
         }
@@ -562,6 +616,9 @@ void RadioController::set_power(bool active) {
         return;
     }
     modem_disable();
+    radio_fusion_stop();
+    state_.fusion_enabled = false;
+    backend_fusion(false, state_.fusion_settings);
     state_.modem_enabled = packet_tx_ = false;
     state_.power_active = active;
     ++state_.generation; // Cancel UI drafts/queued commands even on a coalesced cycle.
@@ -619,7 +676,7 @@ void RadioController::set_monitor(bool pressed) {
     monitor_pressed_ = pressed; // Consume held level even when activation is excluded.
     if (!pressed) {
         cancel_monitor();
-    } else if (!ptt_ && state_.phase == RadioPhase::Receiving && state_.config.mode == Mode::Fm &&
+    } else if (!state_.fusion_enabled && !ptt_ && state_.phase == RadioPhase::Receiving && state_.config.mode == Mode::Fm &&
                backend_capabilities().fm_monitor) {
         const int error = backend_monitor(true);
         if (error) {
@@ -653,7 +710,7 @@ void RadioController::expire_transmit() {
 }
 
 void RadioController::startup_chime(bool enabled) {
-    enabled = enabled && !state_.modem_enabled && state_.power_active && !state_.fault && !ptt_ &&
+    enabled = enabled && !state_.fusion_enabled && !state_.modem_enabled && state_.power_active && !state_.fault && !ptt_ &&
               state_.phase == RadioPhase::Receiving;
     if (chime_active_ && (!enabled || k_uptime_get() >= chime_deadline_)) {
         chime_active_ = false;
@@ -683,7 +740,30 @@ void RadioController::stop_modem() {
     }
 }
 
+void RadioController::stop_fusion() {
+    radio_fusion_stop();
+    if (!state_.fusion_enabled) {
+        return;
+    }
+    state_.fusion_enabled = false;
+    ptt_armed_ = false;
+    backend_stop();
+    int error = backend_fusion(false, state_.fusion_settings);
+    if (!error && state_.power_active && !state_.fault) {
+        error = backend_configure(state_.config, state_.fm_rx_controls);
+        if (!error) {
+            error = receive();
+        }
+    }
+    if (error) {
+        fail(error);
+    }
+}
+
 void RadioController::poll() {
+    if (state_.fusion_enabled && fusion_epoch_ != radio_fusion_epoch()) {
+        stop_fusion();
+    }
 #ifdef CONFIG_HT_MODEM
     if (state_.modem_enabled && !modem_enabled()) {
         stop_modem();
@@ -716,6 +796,16 @@ void RadioController::poll() {
     if (status.error) {
         fail(status.error);
         return;
+    }
+    if (state_.fusion_enabled) {
+        state_.fusion_status = status.fusion_status;
+        if (state_.phase == RadioPhase::Transmitting &&
+            status.fusion_status.phase == FusionPhase::Finished) {
+            backend_stop();
+            ptt_armed_ = false;
+            receive();
+            return;
+        }
     }
     if (state_.phase == RadioPhase::Transmitting && tx_deadline_ms_) {
         const int64_t remaining_ms = tx_deadline_ms_ - k_uptime_get();

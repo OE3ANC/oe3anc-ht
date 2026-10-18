@@ -1,4 +1,4 @@
-# Companion application protocol 1.7
+# Companion application protocol 1.8
 
 This document and `contract.json` are the normative definition. `fixtures.json`
 contains frozen examples used by both codecs. Generated constants belong to both
@@ -54,7 +54,7 @@ complete wire frame at most 219 bytes, below the backend's 256-byte write limit.
 | --- | --- | --- |
 | 0 | 2 | Magic ASCII `HT` (`48 54`) |
 | 2 | 1 | Protocol major, currently 1 |
-| 3 | 1 | Protocol minor, currently 7 |
+| 3 | 1 | Protocol minor, currently 8 |
 | 4 | 1 | Message ID |
 | 5 | 1 | Flags: request 0, response 1; other values invalid |
 | 6 | 2 | Payload length, 0..192 |
@@ -430,3 +430,11 @@ Normal discovery must establish a fresh companion session after exit.
 Known protocol 1.0–1.6 HELLO layouts support the bounded identity-only discovery
 probe for archived-companion links; mixed protocol/release sessions remain
 rejected before mutation. See [KISS transport](../kiss/README.md).
+
+## Protocol 1.8 Fusion test presentation
+
+Home snapshots also accept `DN` for the volatile Fusion development test.
+The shared menu and callsign editor carry its settings and diagnostics through
+existing presentation fields and front-panel key events. This adds no persisted
+channel mode, codeplug format change, remote PTT or browser audio transport.
+Protocol 1.7 peers must upgrade to the matching firmware/companion pair.

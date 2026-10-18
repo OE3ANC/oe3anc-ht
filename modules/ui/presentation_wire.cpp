@@ -195,7 +195,7 @@ bool valid(const UiPresentation &v, Layout kind) {
         if (v.home.bars > 5 || v.home.status > UiStatusColor::Red ||
             v.home.context_color > UiStatusColor::Red ||
             v.home.battery_color > UiStatusColor::Red ||
-            (strcmp(v.home.mode, "FM") && strcmp(v.home.mode, "M17"))) {
+            (strcmp(v.home.mode, "FM") && strcmp(v.home.mode, "M17") && strcmp(v.home.mode, "DN"))) {
             return false;
         }
     }

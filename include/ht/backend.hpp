@@ -26,6 +26,7 @@ struct BackendStatus {
     char callsign[10] = {};
     m17::ReceiveStatistics m17_quality;
     Bk4819RxStatus rx_registers;
+    FusionStatus fusion_status;
     int error = 0;
 };
 
@@ -36,6 +37,7 @@ const RadioCapabilities &backend_capabilities();
 int backend_init(const RadioConfig &config);
 int backend_configure(const RadioConfig &config, const FmRxControls &controls);
 int backend_receive();
+int backend_fusion(bool enabled, const FusionSettings &settings);
 int backend_startup_chime(); // Speaker only; backend_stop cancels immediately.
 // Transient FM RX gating only. stop/configure must discard this override.
 int backend_monitor(bool enabled);

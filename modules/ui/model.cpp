@@ -208,6 +208,16 @@ void UiModel::sync(const RadioState &state) {
         draft_[0] = 0;
         text_editor_ = {};
     }
+    if (menu_group_ == 4 && (field_editing_ || screen_ == UiScreen::Callsign) && !pending_ &&
+        (state.generation != fusion_generation_ ||
+         state.configuration_revision != fusion_revision_ ||
+         !same_selection(state.selection, fusion_selection_) ||
+         radio_fusion_epoch() != fusion_epoch_ ||
+         radio_ptt_press_sequence() != fusion_ptt_sequence_)) {
+        field_editing_ = false;
+        cancel_text();
+        error_ = -ESTALE;
+    }
     state_ = state;
     if (!state.power_active || state.phase != RadioPhase::Receiving || !state.rx_active ||
         state.fault) {
@@ -251,7 +261,8 @@ void UiModel::sync(const RadioState &state) {
             }
             if (screen_ == UiScreen::Frequency || screen_ == UiScreen::Callsign ||
                 screen_ == UiScreen::ChannelNumber) {
-                screen_ = UiScreen::Home;
+                screen_ = menu_group_ == 4 && screen_ == UiScreen::Callsign
+                              ? UiScreen::Menu : UiScreen::Home;
             } else if (state.phase == RadioPhase::Diagnostics && screen_ != UiScreen::Diagnostics) {
                 screen_ = UiScreen::Diagnostics;
                 selected_ = 0;
@@ -381,6 +392,10 @@ void UiModel::menu(int direction) {
     command.config = state_.config;
     auto &config = command.config;
     switch (selected_) {
+    case FusionItem:
+        menu_group_ = 4;
+        selected_ = FusionEnabledItem;
+        return;
     case ModemItem:
         menu_group_ = 3;
         selected_ = ModemEnabledItem;
@@ -649,7 +664,7 @@ void UiModel::cancel_text() {
                   : screen_ == UiScreen::ChannelNumber ? number_return_
                                                        : UiScreen::Home;
         if (screen_ == UiScreen::Menu) {
-            selected_ = CallsignItem;
+            selected_ = menu_group_ == 4 ? FusionCallsignItem : CallsignItem;
         }
         if (screen_ == UiScreen::Channels) {
             refresh_list();
@@ -761,6 +776,10 @@ void UiModel::input(const UiInput &input, bool external_pending) {
                 cancel_quick();
             }
         }
+        return;
+    }
+    if (fusion_input(input, consumed_wake_key || consumed_lock_key ||
+                     !state_.power_active || state_.fault, external_pending)) {
         return;
     }
     if (external_pending) {

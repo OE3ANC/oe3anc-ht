@@ -2,6 +2,7 @@
 #pragma once
 
 #include <ht/modem_service.hpp>
+#include <ht/fusion_mode.hpp>
 #include <ht/m17_settings.hpp>
 #include <ht/m17.hpp>
 #include <ht/selection.hpp>
@@ -77,6 +78,9 @@ struct RadioState {
     uint32_t modem_entry_token = 0;
     int modem_entry_error = 0;
     bool modem_enabled = false;
+    bool fusion_enabled = false;
+    FusionSettings fusion_settings;
+    FusionStatus fusion_status;
     RadioPhase phase = RadioPhase::Starting;
     bool power_active = true; // Normal operation allowed; faults survive inactivity.
     bool rx_active = false;
@@ -112,11 +116,16 @@ enum class CommandKind : uint8_t {
     ApplyVfo,        // Guarded shared editor commit.
     ReceiveOverride, // Temporary listening mode; never written to settings.
     Modem,          // Volatile KISS enable/settings; guarded by lifecycle and cancel epoch.
+    Fusion,         // Volatile Development DN test.
     FmRxControls     // Temporary RX-only fields; guarded by lifecycle/revision/selection.
 };
 
 struct RadioCommand {
     CommandKind kind = CommandKind::Configure;
+    bool fusion_enabled = false;
+    FusionSettings fusion_settings;
+    uint32_t fusion_epoch = 0;
+    uint32_t fusion_ptt_sequence = 0;
     uint32_t modem_entry_token = 0; // Zero for menu commands; cancellable ticket otherwise.
     bool modem_enabled = false;
     uint32_t modem_epoch = 0;
@@ -174,6 +183,8 @@ class RadioController {
     void expire_transmit();
     void cancel_monitor();
     void stop_modem();
+    void stop_fusion();
+    uint32_t fusion_epoch_ = 0;
 };
 
 // Call start/service from one owner thread. Producers may submit from other
@@ -181,6 +192,9 @@ class RadioController {
 // command_id/command_error in a snapshot.
 // Settings-owned Recall/Edit instead use the retained recall_* acknowledgement;
 // they never overwrite ordinary command results.
+// Stop invalidates queued enables and is observed during backend preparation/drain.
+void radio_fusion_stop();
+uint32_t radio_fusion_epoch();
 int radio_start(const RadioConfig &config, const Selection &selection = {});
 void radio_service();
 void radio_startup_chime(bool enabled);

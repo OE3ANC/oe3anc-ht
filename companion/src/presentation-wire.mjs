@@ -159,7 +159,7 @@ function valid(v) {
         kind === 'home' &&
         (v.home.bars > 5 ||
             ['status', 'contextColor', 'batteryColor'].some(key => v.home[key] > 3) ||
-            !['FM', 'M17'].includes(v.home.mode))
+            !['FM', 'M17', 'DN'].includes(v.home.mode))
     ) {
         throw new Error('Invalid home presentation');
     }

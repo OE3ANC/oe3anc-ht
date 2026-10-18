@@ -44,6 +44,7 @@ static atomic_t fail_tail;
 static atomic_t stall_tail;
 static atomic_t drop_capture;
 static bool check_m17_keying;
+static bool check_fusion_tone_keying;
 static K_SEM_DEFINE(tail_entered, 0, 1);
 static K_SEM_DEFINE(tail_block, 0, 1);
 static K_MUTEX_DEFINE(io_mutex);
@@ -116,8 +117,11 @@ extern "C" int bk4819_write(uint8_t address, uint16_t value) {
             atomic_inc(&keyed_after_release);
         }
         zassert_true(duty != 0, "PA keyed before APC preparation");
-        zassert_equal(atomic_get(&audio_running), modem_tx_requested() ? 2 : 3,
+        zassert_equal(atomic_get(&audio_running), modem_tx_requested() || check_fusion_tone_keying ? 2 : 3,
                       "PA keyed before required audio readiness");
+        if (check_fusion_tone_keying) {
+            zassert_equal(fusion_status().phase, FusionPhase::Prepared);
+        }
         if (check_m17_keying)
             zassert_equal(m17_status().phase, M17Phase::Prepared,
                           "M17 samples started before RF keying completed");
@@ -147,7 +151,7 @@ extern "C" int ht_audio_backend_set_running(bool capture, bool playback) {
     if (!capture && !playback && atomic_get(&stall_audio_stop)) {
         k_sem_take(&audio_stop_block, K_FOREVER);
     }
-    if (capture && playback && atomic_get(&delay_route)) {
+    if ((capture || check_fusion_tone_keying) && playback && atomic_get(&delay_route)) {
         k_sem_give(&route_preparing);
         k_sleep(K_MSEC(50));
     }
@@ -214,6 +218,7 @@ static void before(void *) {
     atomic_clear(&tail_calls);
     atomic_clear(&pa_keys);
     check_m17_keying = false;
+    check_fusion_tone_keying = false;
     zassert_ok(controller.start({}));
 }
 
@@ -1269,3 +1274,71 @@ ZTEST(c62_radio, test_kiss_carrier_led_preserves_capture_and_clears_on_exit) {
 }
 
 ZTEST_SUITE(c62_radio, nullptr, nullptr, before, nullptr, nullptr);
+
+static RadioCommand fusion_enable_command(const RadioState &state) {
+    check_fusion_tone_keying = true;
+    RadioCommand command;
+    command.kind = CommandKind::Fusion;
+    command.fusion_enabled = true;
+    command.fusion_settings.source = FusionSource::Tone;
+    command.expected_generation = state.generation;
+    command.expected_revision = state.configuration_revision;
+    command.selection = state.selection;
+    command.fusion_epoch = radio_fusion_epoch();
+    command.fusion_ptt_sequence = radio_ptt_press_sequence();
+    return command;
+}
+
+ZTEST(c62_radio, test_fusion_reference_routes_release_and_stop) {
+    zassert_ok(controller.execute(fusion_enable_command(controller.state())));
+    zassert_equal(fusion_status().phase, FusionPhase::Receiving);
+    zassert_true(speaker);
+    set_ptt(true);
+    zassert_equal(controller.state().phase, RadioPhase::Transmitting);
+    zassert_true(atomic_get(&pa_keyed));
+    zassert_false(speaker);
+    k_sleep(K_MSEC(450));
+    set_ptt(false);
+    zassert_equal(controller.state().phase, RadioPhase::Receiving);
+    zassert_false(atomic_get(&pa_keyed));
+    zassert_equal(atomic_get(&tail_calls), 1);
+    zassert_true(speaker);
+    set_ptt(true);
+    zassert_true(atomic_get(&pa_keyed));
+    radio_fusion_stop();
+    controller.poll();
+    zassert_false(controller.state().fusion_enabled);
+    zassert_false(atomic_get(&pa_keyed));
+    zassert_equal(duty, 0);
+    set_ptt(false);
+}
+
+static void fusion_stop_during_preparation(void *, void *, void *) {
+    zassert_ok(k_sem_take(&route_preparing, K_SECONDS(1)));
+    radio_fusion_stop();
+}
+
+ZTEST(c62_radio, test_fusion_cancel_or_release_during_preparation_never_keys) {
+    for (unsigned stop = 0; stop < 2; ++stop) {
+        zassert_ok(radio_start({}));
+        zassert_ok(radio_submit(fusion_enable_command(radio_snapshot())));
+        radio_service();
+        zassert_true(radio_snapshot().fusion_enabled);
+        k_sem_reset(&route_preparing);
+        atomic_set(&delay_route, 1);
+        radio_ptt(true);
+        k_thread_create(&release_thread, release_stack, K_THREAD_STACK_SIZEOF(release_stack),
+                        stop ? fusion_stop_during_preparation : release_ptt,
+                        nullptr, nullptr, nullptr, 7, 0, K_NO_WAIT);
+        radio_service();
+        zassert_ok(k_thread_join(&release_thread, K_MSEC(100)));
+        zassert_equal(atomic_get(&pa_keys), 0);
+        zassert_false(atomic_get(&pa_keyed));
+        zassert_ok(radio_snapshot().fault);
+        atomic_clear(&delay_route);
+        atomic_clear(&ptt_released);
+        radio_ptt(false);
+        radio_service();
+    }
+    zassert_ok(radio_start({}));
+}

@@ -212,6 +212,14 @@ class UiModel {
     RadioConfig field_config_;
     FmRxControls field_controls_;
     uint8_t modem_field_ = 0;
+    FusionSettings field_fusion_;
+    uint32_t fusion_epoch_ = 0, fusion_ptt_sequence_ = 0;
+    uint32_t fusion_generation_ = 0, fusion_revision_ = 0;
+    Selection fusion_selection_;
+    void capture_fusion_edit();
+    void submit_fusion(bool enabled);
+    bool fusion_input(const UiInput &input, bool blocked, bool external_pending);
+
     uint8_t status_page_ = 0;
     char draft_[5] = {}; // At most four diagnostic hexadecimal digits.
     uint32_t diagnostic_ptt_sequence_ = 0;

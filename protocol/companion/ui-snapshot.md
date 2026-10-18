@@ -102,7 +102,7 @@ checks their agreement with the firmware's `UiScreen` enum.
 | None | None | None |
 
 Color/status values are Muted=0, Accent=1, Amber=2, Red=3. Home mode is exactly
-`FM` or `M17`; bars are 0..5. List count is 0..258; cursor must be below a
+`FM`, `M17` or `DN` (the volatile Fusion development test); bars are 0..5. List count is 0..258; cursor must be below a
 positive count, or zero for count zero. Ready is exactly 0 or 1. Text kinds are
 Name=0, Callsign=1, Frequency=2, ChannelNumber=3 with value limits 24/9/11/3;
 cursor is 0..value length. This exposes a copied shared draft rather than an

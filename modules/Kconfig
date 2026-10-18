@@ -60,6 +60,7 @@ config HT_C62_RADIO
     select HT_AUDIO
     select HT_FM
     select HT_M17_MODE
+    select HT_FUSION_MODE
     default y if BOARD_C62
 
 config HT_FM
@@ -183,3 +184,8 @@ config HT_MODEM
     help
       Volatile, opt-in packet operation on the current FM channel. Physical
       PTT disables KISS and returns to voice. No automatic startup transmission.
+
+config HT_FUSION_MODE
+    bool "Fusion DN audio processing worker"
+    depends on HT_AUDIO && CPP
+    select HT_FUSION_PROTOCOL

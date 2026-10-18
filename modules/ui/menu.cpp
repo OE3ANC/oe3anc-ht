@@ -13,18 +13,27 @@ static const MenuItem main_menu[] = {EditChannelItem, ChannelsItem,  BanksItem, 
 static const MenuItem radio_menu[] = {OperatingItem, VfoStepItem, CallsignItem, TransmitLimitItem};
 static const MenuItem development_menu[] = {DiagnosticsItem,  FmWeakFilterItem, FmAfDacGainItem,
                                             FmCtcssLevelItem, LnaPolarityItem,  CodecStatsItem,
-                                            RxPathItem,       RxGainItem,       RxSquelchItem};
+                                            RxPathItem,       RxGainItem,       RxSquelchItem,
+                                            FusionItem};
 
 static const MenuItem modem_menu[] = {ModemEnabledItem, ModemStatusItem, ModemDelayItem,
                                       ModemPersistenceItem, ModemSlotItem, ModemTailItem,
                                       ModemDuplexItem, ModemLevelItem, ModemCountersItem,
                                       ModemTxCountItem, ModemDropsItem, ModemQueueItem};
 
+static const MenuItem fusion_menu[] = {
+    FusionEnabledItem, FusionSourceItem, FusionCallsignItem, FusionTxDgidItem,
+    FusionRxFilterItem, FusionRxDgidItem, FusionRxAudioItem, FusionLevelItem,
+    FusionPolarityItem, FusionStatusItem, FusionPeerItem, FusionFramesItem,
+    FusionErrorsItem, FusionTripletsItem, FusionCodecItem, FusionEncodeItem,
+    FusionDecodeItem, FusionOverrunsItem};
+
 unsigned menu_count(unsigned group) {
 #ifndef CONFIG_HT_CODEPLUG_STORAGE
     return RadioItem;
 #endif
-    return group == 3   ? ARRAY_SIZE(modem_menu)
+    return group == 4   ? ARRAY_SIZE(fusion_menu)
+           : group == 3   ? ARRAY_SIZE(modem_menu)
            : group == 1   ? ARRAY_SIZE(radio_menu)
            : group == 2 ? ARRAY_SIZE(development_menu)
                         : ARRAY_SIZE(main_menu);
@@ -34,7 +43,8 @@ unsigned menu_item_at(unsigned position, unsigned group) {
 #ifndef CONFIG_HT_CODEPLUG_STORAGE
     return position;
 #endif
-    return group == 3   ? modem_menu[position]
+    return group == 4   ? fusion_menu[position]
+           : group == 3   ? modem_menu[position]
            : group == 1   ? radio_menu[position]
            : group == 2 ? development_menu[position]
                         : main_menu[position];
@@ -56,6 +66,13 @@ unsigned menu_move(unsigned current, Mode mode, int direction, unsigned group) {
 }
 
 bool menu_available(unsigned item, Mode mode) {
+    if (item >= FusionItem && item <= FusionOverrunsItem) {
+#ifdef CONFIG_HT_FUSION_PROTOCOL
+        return true;
+#else
+        return false;
+#endif
+    }
     if (item >= ModemItem && item <= ModemQueueItem) {
 #ifdef CONFIG_HT_MODEM
         return mode == Mode::Fm;
@@ -101,7 +118,9 @@ bool menu_available(unsigned item, Mode mode) {
 }
 
 bool menu_inline(unsigned item) {
-    return (item >= ModemDelayItem && item <= ModemLevelItem) || item == LnaPolarityItem ||
+    return (item >= FusionTxDgidItem && item <= FusionPolarityItem) ||
+           item == FusionSourceItem || (item >= ModemDelayItem && item <= ModemLevelItem) ||
+           item == LnaPolarityItem ||
            item == FmCtcssLevelItem || item == FmWeakFilterItem ||
            item == FmAfDacGainItem || item == ModeItem || item == BandwidthItem ||
            item == PowerItem || item == RxToneItem || item == TxToneItem
@@ -114,6 +133,79 @@ bool menu_inline(unsigned item) {
 void menu_label(unsigned item, const RadioState &state, uint32_t step, char (&value)[28]) {
     const auto &config = state.config;
     switch (item) {
+    case FusionItem:
+        strcpy(value, "Fusion DN test");
+        break;
+    case FusionEnabledItem:
+        snprintf(value, sizeof(value), "Fusion: %s", state.fusion_enabled ? "on" : "off");
+        break;
+    case FusionSourceItem:
+        snprintf(value, sizeof(value), "TX source: %s",
+                 state.fusion_settings.source == FusionSource::Tone ? "Tone" : "Mic");
+        break;
+    case FusionCallsignItem:
+        snprintf(value, sizeof(value), "Callsign: %.10s", state.fusion_settings.callsign);
+        break;
+    case FusionTxDgidItem:
+        snprintf(value, sizeof(value), "TX DG-ID: %02u", state.fusion_settings.tx_dgid);
+        break;
+    case FusionRxFilterItem:
+        snprintf(value, sizeof(value), "RX filter: %s",
+                 state.fusion_settings.rx_dgid_check ? "DG-ID" : "All");
+        break;
+    case FusionRxDgidItem:
+        snprintf(value, sizeof(value), "RX DG-ID: %02u", state.fusion_settings.rx_dgid);
+        break;
+    case FusionRxAudioItem:
+        snprintf(value, sizeof(value), "RX audio: %s",
+                 state.fusion_settings.rx_audio ? "on" : "off");
+        break;
+    case FusionLevelItem:
+        snprintf(value, sizeof(value), "TX level: %u%%", state.fusion_settings.level);
+        break;
+    case FusionPolarityItem:
+        snprintf(value, sizeof(value), "TX polarity: %s",
+                 state.fusion_settings.invert ? "invert" : "normal");
+        break;
+    case FusionStatusItem:
+        if (state.fusion_status.error) {
+            snprintf(value, sizeof(value), "Transport error: %d", state.fusion_status.error);
+            break;
+        }
+        snprintf(value, sizeof(value), "Status: %s",
+                 !state.fusion_enabled ? "Off"
+                 : state.fusion_status.error ? "Error"
+                 : state.phase == RadioPhase::Transmitting ? "TX"
+                 : state.fusion_status.rx_active ? "RX frame" : "Searching");
+        break;
+    case FusionPeerItem:
+        snprintf(value, sizeof(value), "RX: %.10s / %02u",
+                 state.fusion_status.callsign[0] ? state.fusion_status.callsign : "--",
+                 state.fusion_status.dgid);
+        break;
+    case FusionFramesItem:
+        snprintf(value, sizeof(value), "Frames: %u", state.fusion_status.frames);
+        break;
+    case FusionErrorsItem:
+        snprintf(value, sizeof(value), "Bad %u / CRC %u",
+                 MIN(state.fusion_status.bad_frames, 999999u),
+                 MIN(state.fusion_status.data_crc_errors, 999999u));
+        break;
+    case FusionTripletsItem:
+        snprintf(value, sizeof(value), "Fixed triples: %u", state.fusion_status.corrected_triplets);
+        break;
+    case FusionCodecItem:
+        snprintf(value, sizeof(value), "Codec error: %d", state.fusion_status.codec_error);
+        break;
+    case FusionEncodeItem:
+        snprintf(value, sizeof(value), "Encode max: %u us", state.fusion_status.encode_max_us);
+        break;
+    case FusionDecodeItem:
+        snprintf(value, sizeof(value), "Decode max: %u us", state.fusion_status.decode_max_us);
+        break;
+    case FusionOverrunsItem:
+        snprintf(value, sizeof(value), "Codec overruns: %u", state.fusion_status.codec_overruns);
+        break;
     case ModemItem:
         strcpy(value, "Modem / KISS");
         break;
@@ -290,7 +382,8 @@ void menu_label(unsigned item, const RadioState &state, uint32_t step, char (&va
 
 void UiModel::menu_page(UiListPage &page) const {
     page = {};
-    strcpy(page.title, menu_group_ == 3 ? "MODEM / AFSK1200"
+    strcpy(page.title, menu_group_ == 4 ? "FUSION DN TEST"
+                       : menu_group_ == 3 ? "MODEM / AFSK1200"
                        : menu_group_ == 1 ? "RADIO"
                        : menu_group_ == 2 ? "DEVELOPMENT" : "MENU");
     strcpy(page.detail, state_.phase == RadioPhase::Transmitting ? "TX / read-only actions"
@@ -299,6 +392,13 @@ void UiModel::menu_page(UiListPage &page) const {
                         : selected_ == FmWeakFilterItem || selected_ == FmAfDacGainItem
                             ? "FM RX test / until reboot"
                             : "Choose an action");
+    if (menu_group_ == 4) {
+        strcpy(page.detail, selected_ == FusionSourceItem ? "Mic live / tone reference 5 s"
+            : selected_ == FusionCallsignItem ? "Temporary test callsign"
+            : selected_ == FusionLevelItem ? "Relative level / verify with SDR"
+            : selected_ == FusionRxAudioItem ? "Off keeps frame decoding"
+            : state_.fusion_enabled ? "Hold PTT to TX / BACK exits" : "Simplex / FT-5D bench test");
+    }
     if (menu_group_ == 3) {
         snprintf(page.detail, sizeof(page.detail), "%u.%03u MHz / %s",
                  state_.config.rx_frequency_hz / 1000000,
@@ -329,6 +429,7 @@ void UiModel::menu_page(UiListPage &page) const {
             if (field_editing_ && item == selected_) {
                 displayed.config = field_config_;
                 displayed.fm_rx_controls = field_controls_;
+                displayed.fusion_settings = field_fusion_;
             }
             menu_label(item, displayed, vfo_step_hz_, value);
 #ifdef CONFIG_HT_MODEM
@@ -349,6 +450,15 @@ void UiModel::menu_actions(const char *(&actions)[4]) const {
     actions[1] = "BACK";
     actions[2] = "P1 Prev page";
     actions[3] = "P2 Next page";
+    if (menu_group_ == 4) {
+        actions[1] = field_editing_ ? "BACK Cancel" : "BACK Exit";
+        actions[0] = command_pending() || selected_ >= FusionStatusItem ? ""
+                     : field_editing_ ? "OK Accept" : "OK Select";
+        if (field_editing_ || state_.phase == RadioPhase::Transmitting) {
+            actions[2] = actions[3] = "";
+        }
+        return;
+    }
     if (selected_ == ModemEnabledItem && modem_enabled()) {
         actions[0] = "OK Disable";
         return;

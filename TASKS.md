@@ -51,5 +51,5 @@ Branch codex/fusion-dn from main 473461d, preserving other work branches.
 | ID | Status | Deliverable and acceptance | Evidence |
 |---|---|---|---|
 | F1 | DONE | Portable DN framing/FEC/modulation/demodulation and pinned AMBE payload integration. Independent reference vectors, error/malformed-input checks and codec smoke/performance measurements; review before commit. | Full paired gate build/fusion/f1-full-gate.log PASS (46 render pairs), f1-sanitizers.log PASS, independent review_fusion_core clear after long-run timing fix. Target throughput/RF still pending. |
-| F2 | READY | Controller-owned audio/RF worker and Development UI/settings/statistics, bounded TX and independent PTT/fault/power shutdown, metadata fallback; focused integration tests and review. | F1 |
+| F2 | DONE | Controller-owned audio/RF worker and Development UI/settings/statistics, bounded TX and independent PTT/fault/power shutdown, metadata fallback; focused integration tests and review. | Full gate build/fusion/f2-full-gate.log PASS, independent review_fusion_integration clear; radio51/C62radio32/Fusion6/UI21 pass,48 render pairs. Stack evidence f2-stack-usage.txt and visual UI checks pass. |
 | F3 | READY | Full paired checks, independent final review, verified firmware/companion packages and FT-5D simplex bench guide. Report physical interoperability as pending. | F2 |

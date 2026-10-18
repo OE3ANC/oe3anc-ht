@@ -231,6 +231,16 @@ def fixtures():
     )
     extra['actions'] = ['OK Change', 'BACK Home', 'P1 Prev', 'P2 Next']
     valid.append(dict(name='fm-rx-controls', document=extra))
+    extra = example(0)
+    extra['home'].update(mode='DN', context='Fusion test / N0CALL',
+                         settings='DG00 RX all / mic', activity='RX OE3ANC')
+    valid.append(dict(name='fusion-home', document=extra))
+    extra = example(2)
+    extra['list'].update(title='FUSION DN TEST', detail='PTT sends / BACK exits', cursor=0, count=18,
+                         rows=[dict(name=name, prefix='', suffix='') for name in
+                               ['Fusion: on', 'TX source: Mic', 'Call: N0CALL', 'TX DG-ID: 00']])
+    extra['actions'] = ['OK Select', 'BACK Exit', 'P1 Prev', 'P2 Next']
+    valid.append(dict(name='fusion-menu', document=extra))
     extra = example(6)
     extra['list'].update(title='T' * 24, detail='D' * 31, cursor=255, count=256)
     extra['list']['rows'] = [dict(name='N' * 24, prefix='P' * 4, suffix='S' * 4) for _ in range(4)]
