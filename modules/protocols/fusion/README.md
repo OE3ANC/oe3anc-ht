@@ -29,7 +29,7 @@ allocate nothing. Init can be retried after allocation failure; partial state is
 released by the destructor. Do not copy or use one instance concurrently. PCM is
 160 signed16-bit samples at8kHz per block. Invalid bit values and unsupported AMBE
 tone/erasure frames return false; unsupported decoded frames are muted. Upstream
-baocoder remains otherwise unmodified. AMBE signalling tones are unsupported;
+baocoder remains otherwise unmodified, apart from trailing whitespace cleanup. AMBE signalling tones are unsupported;
 a sine tone encoded as ordinary speech exercises a different supported path.
 
 ## Reference provenance

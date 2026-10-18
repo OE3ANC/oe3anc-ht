@@ -134,4 +134,3 @@ void CYSFConvolution::encode(const unsigned char* in, unsigned char* out, unsign
 		k++;
 	}
 }
-
