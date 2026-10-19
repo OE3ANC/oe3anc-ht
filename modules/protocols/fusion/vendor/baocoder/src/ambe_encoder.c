@@ -54,13 +54,14 @@ int ambe_encode_bits(ambe_encoder *e, const int16_t pcm[AMBE_PCM_SAMPLES],
         energy += (long)pcm[i] * pcm[i] / AMBE_PCM_SAMPLES;
     if (energy < 400) {                 /* below ~20 LSB rms: send silence */
         ambe_encode_silence(ambe_d);
-        info->type = AMBE_FRAME_SILENCE;
-        info->b[0] = 124;
-        return 0;
+    } else {
+        ambe_analyse_v(&e->an, &e->vc, pcm, &e->cur);
+        ambe_encode_parms(&e->cur, &e->prev, ambe_d, info);
     }
 
-    ambe_analyse_v(&e->an, &e->vc, pcm, &e->cur);
-    ambe_encode_parms(&e->cur, &e->prev, ambe_d, info);
+    /* Predict from the quantised model the receiver reconstructs, including
+     * silence. The analyser's gamma is zero and its spectrum is unquantised. */
+    ambe_decode_parms(ambe_d, &e->cur, &e->prev, info);
     ambe_move_parms(&e->cur, &e->prev);
     return 0;
 }

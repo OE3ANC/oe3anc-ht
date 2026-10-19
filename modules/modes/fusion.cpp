@@ -53,6 +53,7 @@ static void reset_status() {
     status.encode_max_us = previous.encode_max_us;
     status.decode_max_us = previous.decode_max_us;
     status.codec_overruns = previous.codec_overruns;
+    status.speaker_drops = previous.speaker_drops;
 }
 
 static void next_revision() {
@@ -112,6 +113,9 @@ static void codec_observation(uint32_t job, bool encode, uint32_t elapsed, bool 
         }
         if (elapsed > 20000) {
             ++status.codec_overruns;
+            if (!encode) {
+                status.rx_audio_timing_muted = true;
+            }
         }
         if (!ok) {
             status.codec_error = -ENOTSUP;
@@ -308,7 +312,11 @@ static int receive(uint32_t job, const Request &work) {
                     return error;
                 }
                 if (error == -EAGAIN) {
-                    codec_observation(job, false, 20001, true);
+                    k_mutex_lock(&mutex, K_FOREVER);
+                    if (job == revision) {
+                        ++status.speaker_drops;
+                    }
+                    k_mutex_unlock(&mutex);
                 }
             }
         }

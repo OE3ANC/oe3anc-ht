@@ -937,6 +937,29 @@ ZTEST(ui_menu, test_fusion_defaults_edit_cancel_and_ptt_exit) {
     zassert_equal(radio_snapshot().config.mode, initial.config.mode);
 }
 
+ZTEST(ui_menu, test_fusion_timing_mute_and_speaker_drop_diagnostics) {
+    find("Fusion DN test");
+    key(UiKey::Enter);
+    auto state = radio_snapshot();
+    state.fusion_enabled = true;
+    state.fusion_status.rx_audio_timing_muted = true;
+    state.fusion_status.speaker_drops = 7;
+    model.sync(state);
+    UiListPage page;
+    bool muted = false, dropped = false;
+    for (unsigned i = 0; i < 19; ++i) {
+        model.menu_page(page);
+        const char *text = page.rows[page.cursor % 4].name;
+        muted |= !strcmp(text, "RX audio: timing mute");
+        dropped |= !strcmp(text, "Speaker drops: 7");
+        key(UiKey::Down);
+    }
+    zassert_true(muted);
+    zassert_true(dropped);
+    zassert_true(state.fusion_settings.rx_audio);
+    zassert_false(model.command_pending());
+}
+
 ZTEST(ui_menu, test_fusion_queued_enable_cancel_and_stale_edit) {
     find("Fusion DN test");
     key(UiKey::Enter);

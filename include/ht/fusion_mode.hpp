@@ -11,9 +11,11 @@ struct FusionStatus {
     int error = 0;
     int codec_error = 0;
     bool rx_active = false;
+    bool rx_audio_timing_muted = false;
     char callsign[11] = {};
     uint8_t dgid = 0;
     uint32_t frames = 0, bad_frames = 0, data_crc_errors = 0, corrected_triplets = 0;
+    uint32_t speaker_drops = 0;
     uint32_t encode_max_us = 0, decode_max_us = 0, codec_overruns = 0;
 };
 // One worker owns codec/framing; controller owns RF and audio sessions.

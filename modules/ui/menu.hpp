@@ -67,6 +67,7 @@ enum MenuItem {
     FusionCodecItem,
     FusionEncodeItem,
     FusionDecodeItem,
+    FusionSpeakerDropsItem,
     FusionOverrunsItem,
     MenuCount
 };

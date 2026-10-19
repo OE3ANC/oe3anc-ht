@@ -26,7 +26,7 @@ static const MenuItem fusion_menu[] = {
     FusionRxFilterItem, FusionRxDgidItem, FusionRxAudioItem, FusionLevelItem,
     FusionPolarityItem, FusionStatusItem, FusionPeerItem, FusionFramesItem,
     FusionErrorsItem, FusionTripletsItem, FusionCodecItem, FusionEncodeItem,
-    FusionDecodeItem, FusionOverrunsItem};
+    FusionDecodeItem, FusionSpeakerDropsItem, FusionOverrunsItem};
 
 unsigned menu_count(unsigned group) {
 #ifndef CONFIG_HT_CODEPLUG_STORAGE
@@ -158,7 +158,8 @@ void menu_label(unsigned item, const RadioState &state, uint32_t step, char (&va
         break;
     case FusionRxAudioItem:
         snprintf(value, sizeof(value), "RX audio: %s",
-                 state.fusion_settings.rx_audio ? "on" : "off");
+                 !state.fusion_settings.rx_audio ? "off"
+                 : state.fusion_status.rx_audio_timing_muted ? "timing mute" : "on");
         break;
     case FusionLevelItem:
         snprintf(value, sizeof(value), "TX level: %u%%", state.fusion_settings.level);
@@ -202,6 +203,9 @@ void menu_label(unsigned item, const RadioState &state, uint32_t step, char (&va
         break;
     case FusionDecodeItem:
         snprintf(value, sizeof(value), "Decode max: %u us", state.fusion_status.decode_max_us);
+        break;
+    case FusionSpeakerDropsItem:
+        snprintf(value, sizeof(value), "Speaker drops: %u", state.fusion_status.speaker_drops);
         break;
     case FusionOverrunsItem:
         snprintf(value, sizeof(value), "Codec overruns: %u", state.fusion_status.codec_overruns);

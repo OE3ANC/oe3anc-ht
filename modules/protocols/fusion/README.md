@@ -27,10 +27,20 @@ this does not provide a carrier detector or independently validate received RF.
 `init()` allocates encoder/decoder once outside audio callbacks; reset/encode/decode
 allocate nothing. Init can be retried after allocation failure; partial state is
 released by the destructor. Do not copy or use one instance concurrently. PCM is
-160 signed16-bit samples at8kHz per block. Invalid bit values and unsupported AMBE
+160 signed16-bit samples at8kHz per block. The wrapper selects unvoiced synthesis
+quality1 (upstream default3) to reduce CPU work: the initial C62/FT-5D test
+measured32,949us for one block and triggered the20ms guard. This changes decoded
+audio approximation, not transmitted bits; target timing after this change must
+still be measured. Invalid bit values and unsupported AMBE
 tone/erasure frames return false; unsupported decoded frames are muted. Upstream
-baocoder remains otherwise unmodified, apart from trailing whitespace cleanup. AMBE signalling tones are unsupported;
-a sine tone encoded as ordinary speech exercises a different supported path.
+baocoder has one local functional patch: the encoder reconstructs each emitted
+payload (including silence) for its prediction history, matching receiver gain
+and spectral state. Copying the unquantised analyser state left gamma at zero
+and caused excessive decoded gain on subsequent frames. The wrapper does not
+change raw49 ordering. Other imported changes are trailing whitespace cleanup.
+AMBE signalling tones remain unsupported. The fixed TX reference is a 200 Hz
+harmonic-rich voiced signal, checked with an independent mbelib decoder; it is
+not a DVSI signalling-tone frame or an over-the-air verification.
 
 ## Reference provenance
 

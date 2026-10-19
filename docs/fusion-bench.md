@@ -38,15 +38,20 @@ is a measured voice BER. Unsupported AMBE signalling frames are muted.
 ## Second pass: transmit reference, then live voice
 
 1. Choose **TX source: Tone** and hold physical PTT. The C62 sends a 200 ms
-   preamble, header, up to five seconds of preencoded 440 Hz audio, and terminator.
-   Report whether the FT-5D shows DN/callsign and produces a steady tone. This
-   reference uses the same experimental encoder offline: it is not an
-   independently verified AMBE recording.
+   preamble, header, up to five seconds of preencoded 200 Hz harmonic-rich
+   voiced audio, and terminator.
+   Report whether the FT-5D shows DN/callsign and produces a steady low buzz. This
+   reference uses the corrected encoder offline. Independent mbelib decoding
+   verifies stable voiced output and no clipping; FT-5D verification is pending.
 2. Choose **TX source: Mic**, hold PTT and speak. Release to stop. Report FT-5D
    decoding/audio, Encode max, Codec error and Codec overruns. Each codec block
    represents 20 ms. An encoder taking longer than this ends live TX; slow RX
-   decoding mutes audio while keeping frame decoding. Microphone TX is bounded
-   to 60 seconds even when the ordinary transmit limit is disabled.
+   decoding mutes audio while keeping frame decoding. The RX audio row then says
+   **timing mute**; toggle Fusion off/on to restart. **Speaker drops** counts
+   queue backpressure separately and never changes codec timing maxima or the
+   codec-overrun count. Decoder synthesis now uses its lowest unvoiced quality
+   setting to reduce CPU work; verify Decode max is below 20,000 us on the C62.
+   Microphone TX is bounded to 60 seconds even when the ordinary transmit limit is disabled.
 3. If the peer detects nothing, save an SDR IQ capture before changing settings.
    TX level is relative PCM amplitude, not calibrated RF deviation. Default 50%
    is amplitude 10000; polarity is adjustable. RX detects either polarity.

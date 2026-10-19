@@ -16,6 +16,11 @@ bool Codec::init() {
     }
     if (!decoder_) {
         decoder_ = ambe_decoder_create();
+        if (decoder_) {
+            // Bound unvoiced synthesis work on C62. The upstream default (3)
+            // exceeded the 20 ms block budget in the first FT-5D bench test.
+            ambe_decoder_set_uvquality(decoder_, 1);
+        }
     }
     return encoder_ && decoder_;
 }

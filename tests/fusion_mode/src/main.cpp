@@ -2,6 +2,8 @@
 #include <errno.h>
 #include <ht/audio_backend.h>
 #include <ht/fusion_mode.hpp>
+#include <ht/fusion_codec.hpp>
+#include <zephyr/sys/atomic.h>
 #include <ht/fusion_modem.hpp>
 #include <stdlib.h>
 #include <string.h>
@@ -10,6 +12,28 @@
 
 using namespace ht;
 #include "../../../modules/modes/fusion_tone.inc"
+
+// Inject one slow decode or full speaker queue without changing production code.
+static atomic_t slow_decode, reject_speaker;
+extern "C" bool __real__ZN2ht6fusion5Codec6decodeEPKhPs(
+    fusion::Codec *, const uint8_t *, int16_t *);
+extern "C" bool __wrap__ZN2ht6fusion5Codec6decodeEPKhPs(
+    fusion::Codec *codec, const uint8_t *bits, int16_t *pcm) {
+    if (atomic_cas(&slow_decode, 1, 0)) {
+        k_sleep(K_MSEC(25));
+    }
+    return __real__ZN2ht6fusion5Codec6decodeEPKhPs(codec, bits, pcm);
+}
+extern "C" int __real__ZN2ht11audio_writeENS_12AudioSessionENS_11AudioOutputEPKsmj(
+    AudioSession, AudioOutput, const int16_t *, size_t, uint32_t);
+extern "C" int __wrap__ZN2ht11audio_writeENS_12AudioSessionENS_11AudioOutputEPKsmj(
+    AudioSession session, AudioOutput output, const int16_t *pcm, size_t count, uint32_t timeout) {
+    if (output == AudioOutput::Speaker && atomic_cas(&reject_speaker, 1, 0)) {
+        return -EAGAIN;
+    }
+    return __real__ZN2ht11audio_writeENS_12AudioSessionENS_11AudioOutputEPKsmj(
+        session, output, pcm, count, timeout);
+}
 
 static K_MUTEX_DEFINE(io_mutex);
 static bool capture, playback, feed_rx, drop_capture, drop_playback;
@@ -87,6 +111,8 @@ static void before(void *) {
     audio_cancel();
     fusion_cancel();
     k_mutex_lock(&io_mutex, K_FOREVER);
+    atomic_clear(&slow_decode);
+    atomic_clear(&reject_speaker);
     feed_rx = drop_capture = drop_playback = false;
     rx_samples = generated_rx;
     rx_count = 0;
@@ -243,7 +269,7 @@ ZTEST(fusion_mode, test_invalid_settings_cancel_and_microphone_codec) {
     zassert_equal(tail_calls, 1);
 }
 
-ZTEST(fusion_mode, test_received_voice_reaches_speaker) {
+static void receive_voice(bool slow = false, bool drop = false) {
     modulator.reset();
     fusion::Frame frame;
     fusion::Voice voice;
@@ -261,6 +287,9 @@ ZTEST(fusion_mode, test_received_voice_reaches_speaker) {
     memset(frame.bytes, 0x77, sizeof(frame.bytes));
     append_frame(frame);
     zassert_ok(fusion_receive(route(false), {}));
+    const auto baseline = fusion_status();
+    atomic_set(&slow_decode, slow);
+    atomic_set(&reject_speaker, drop);
     k_mutex_lock(&io_mutex, K_FOREVER);
     input_position = 0;
     feed_rx = true;
@@ -271,9 +300,37 @@ ZTEST(fusion_mode, test_received_voice_reaches_speaker) {
     zassert_true(fusion_status().frames >= 2);
     k_sleep(K_MSEC(120));
     k_mutex_lock(&io_mutex, K_FOREVER);
-    zassert_true(speaker_nonzero > 0);
+    const bool audible = speaker_nonzero > 0;
     k_mutex_unlock(&io_mutex);
-    zassert_ok(fusion_status().codec_error);
+    zassert_equal(audible, !slow && !drop);
+    const auto result = fusion_status();
+    zassert_ok(result.codec_error);
+    zassert_equal(result.rx_audio_timing_muted, slow);
+    zassert_equal(result.speaker_drops, baseline.speaker_drops + drop);
+    zassert_equal(result.codec_overruns, baseline.codec_overruns + slow);
+    if (slow) {
+        zassert_true(result.decode_max_us >= 25000);
+        audio_cancel();
+        fusion_cancel();
+        zassert_ok(fusion_receive(route(false), {}));
+        zassert_false(fusion_status().rx_audio_timing_muted);
+    } else if (drop) {
+        zassert_equal(atomic_get(&reject_speaker), 0);
+        // New real decodes may increase the maximum when this test runs alone.
+        zassert_true(result.decode_max_us <= MAX(baseline.decode_max_us, 20000u));
+    }
+}
+
+ZTEST(fusion_mode, test_received_voice_reaches_speaker) {
+    receive_voice();
+}
+
+ZTEST(fusion_mode, test_rx_speaker_drop_does_not_fake_codec_timing) {
+    receive_voice(false, true);
+}
+
+ZTEST(fusion_mode, test_rx_slow_decode_reports_muted_audio_until_restart) {
+    receive_voice(true);
 }
 
 ZTEST(fusion_mode, test_tone_source_finishes_without_release) {

@@ -212,10 +212,66 @@ static void codec() {
         sizeof(Modulator), sizeof(Demodulator), sizeof(Codec));
 }
 
+static void codec_predictor() {
+    // Independent mbelib gain levels (DroidStar mbe/vocoder_tables.h, AmbeDg).
+    // Reconstruct gain directly from raw49, without baocoder's decoder, so
+    // matching encoder/decoder mistakes cannot hide runaway differential gain.
+    static constexpr double delta_gain[32] = {
+        -2.0, -0.67, 0.297941, 0.663728, 1.036829, 1.438136, 1.890077, 2.227970,
+        2.478289, 2.667544, 2.793619, 2.893261, 3.020630, 3.138586, 3.237579, 3.322570,
+        3.432367, 3.571863, 3.696650, 3.814917, 3.920932, 4.022503, 4.123569, 4.228291,
+        4.370569, 4.543700, 4.707695, 4.848879, 5.056757, 5.326468, 5.777581, 6.874496,
+    };
+    Codec codec;
+    assert(codec.init());
+    double gamma = 0;
+    unsigned clipped = 0;
+    int64_t energy = 0;
+    for (unsigned frame = 0; frame < 200; ++frame) {
+        int16_t pcm[160] = {}, out[160];
+        uint8_t bits[49];
+        const bool silence = frame >= 80 && frame < 130;
+        if (!silence) {
+            for (unsigned i = 0; i < 160; ++i) {
+                double value = 0;
+                const double t = (frame * 160 + i) / 8000.0;
+                for (unsigned h = 1; h <= 8; ++h) {
+                    value += sin(2 * 3.141592653589793 * 200 * h * t) / h;
+                }
+                pcm[i] = std::lround(1000 * value);
+            }
+        }
+        assert(codec.encode(pcm, bits) && codec.decode(bits, out));
+        const unsigned b2 = bits[8] * 16 + bits[9] * 8 + bits[10] * 4 + bits[11] * 2 +
+                            bits[36];
+        gamma = delta_gain[b2] + gamma * 0.5;
+        // Independent full mbelib synthesis gives steady gamma 6.72..6.83,
+        // 201Hz voiced output, and no clipping for this signal.
+        if ((frame >= 50 && frame < 80) || frame >= 150) {
+            assert(gamma > 6.5 && gamma < 7.0);
+            for (auto sample : out) {
+                clipped += std::abs(int(sample)) >= 32760;
+                energy += int64_t(sample) * sample;
+            }
+        }
+        if (frame == 129) {
+            assert(gamma < -3.99);
+        }
+        if (frame == 130) {
+            // Silence must advance the encoder's receiver model too; stale
+            // voice history sends too little gain when speech resumes.
+            assert(gamma > 4.8 && gamma < 5.0);
+        }
+    }
+    assert(clipped == 0 && energy > 1000000);
+    puts("PASS independent raw49 gain predictor: voiced level, silence, voice resumption");
+}
+
 int main(int argc, char **argv) {
     assert(argc == 2);
     const auto refs = fixtures(argv[1]);
     framing(refs);
     modem(refs);
     codec();
+    codec_predictor();
 }
