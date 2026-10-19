@@ -400,7 +400,8 @@ static void worker(void *, void *, void *) {
 K_THREAD_DEFINE(worker_thread, 16384, worker, nullptr, nullptr, nullptr, 7, 0, 0);
 
 static int start(Operation operation, AudioSession session, const FusionSettings &settings) {
-    if (!session.id || !valid_fusion_settings(settings)) {
+    if (!session.id || !valid_fusion_settings(settings) ||
+        (operation == Operation::Transmit && !settings.callsign[0])) {
         return -EINVAL;
     }
     k_mutex_lock(&mutex, K_FOREVER);

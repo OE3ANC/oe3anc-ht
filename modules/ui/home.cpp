@@ -47,7 +47,7 @@ void UiModel::home(UiHome &view) const {
     const auto &config = state_.config;
     view.transmitting = state_.phase == RadioPhase::Transmitting;
     view.locked = keypad_locked_;
-    view.mode = config.mode == Mode::Fm ? "FM" : "M17";
+    view.mode = mode_label(config.mode);
     view.bars = signal_bars_;
     strcpy(view.identity, "VFO");
     snprintf(view.name, sizeof(view.name), "%s %s",
@@ -104,6 +104,11 @@ void UiModel::home(UiHome &view) const {
         snprintf(view.settings, sizeof(view.settings), "%s%s%s SQL%u %s%s", duplex,
                  *duplex ? " " : "", config.bandwidth == Bandwidth::Wide ? "W" : "N",
                  config.squelch, power, tone ? " T" : "");
+    } else if (config.mode == Mode::FusionDn) {
+        snprintf(view.settings, sizeof(view.settings), "%s%sDG%02u RX %s", duplex,
+                 *duplex ? " " : "", config.fusion.tx_dgid,
+                 config.fusion.rx_dgid_check ? "filter" : "all");
+        snprintf(view.context, sizeof(view.context), "Fusion DN / %.9s", config.callsign);
     } else {
         snprintf(view.settings, sizeof(view.settings), "%s%sCAN%u%s %s", duplex, *duplex ? " " : "",
                  config.m17.can, config.m17.rx_can_check ? "F" : "",
@@ -121,6 +126,9 @@ void UiModel::home(UiHome &view) const {
                    ? (config.mode == Mode::Fm ? "Listen on TX / open" : "Listen on TX")
                    : "MON / squelch open");
         view.status = UiStatusColor::Accent;
+    }
+    if (config.mode == Mode::FusionDn && state_.rx_active && state_.fusion_status.callsign[0]) {
+        snprintf(view.activity, sizeof(view.activity), "RX %.10s", state_.fusion_status.callsign);
     }
     if (state_.fusion_enabled) {
         view.mode = "DN";
@@ -152,7 +160,7 @@ void UiModel::home(UiHome &view) const {
     }
     if (error_ || state_.ptt_error) {
         const int error = error_ ? error_ : state_.ptt_error;
-        if (state_.fusion_enabled && error == -ENOTSUP) {
+        if ((state_.fusion_enabled || config.mode == Mode::FusionDn) && error == -ENOTSUP) {
             strcpy(view.activity, "Voice codec unavailable");
         } else {
             snprintf(view.activity, sizeof(view.activity), "Radio error %d", error);

@@ -23,6 +23,7 @@ struct OperatingConfig {
     Tone rx_tone;
     Tone tx_tone;
     M17Settings m17;
+    FusionChannelSettings fusion;
 };
 
 constexpr uint32_t vfo_steps_hz[] = {1000,  2500,  5000,  6250,  10000,
@@ -36,6 +37,7 @@ struct GlobalSettings {
     uint16_t transmit_limit_s = 180; // Zero means off.
     bool lna_inverted = false;
     uint8_t fm_ctcss_level = 74;
+    FusionAudioSettings fusion_audio;
     UiPreferences ui;
     uint32_t vfo_step_hz = 12500;
 };

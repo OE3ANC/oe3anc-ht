@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""Freeze independent Python CPS v4 binary vectors for both applications."""
+"""Freeze independent Python CPS v5 binary vectors for both applications."""
 import argparse
 import copy
 import json
@@ -49,6 +49,14 @@ def fixtures():
     document = copy.deepcopy(valid[0]['document'])
     document['global']['ui']['startup_animation'] = False
     valid.append({'name': 'silent-startup', 'document': document, 'wire': wire.encode(document, 1).hex()})
+    document = copy.deepcopy(valid[0]['document'])
+    document['vfo']['mode'] = 'dn'
+    document['vfo'].pop('fm')
+    document['vfo']['fusion'] = dict(tx_dgid=99, rx_dgid_check=True, rx_dgid=42)
+    document['global']['fusion_audio'] = dict(level=75, mic_gain=25)
+    document['allocation']['channel_id_high_water'] = 1
+    document['channels'] = [dict(id=1, number=1, name='Fusion DN', configuration=copy.deepcopy(document['vfo']))]
+    valid.append({'name': 'fusion-dn', 'document': document, 'wire': wire.encode(document, 1).hex()})
     invalid = []
     seed = bytes.fromhex(valid[0]['wire'])
 
@@ -63,13 +71,17 @@ def fixtures():
         add('truncated ' + str(length), seed[:length])
     add('trailing byte', seed + b'\0')
     for name, offset, value in [
-        ('unsupported record version', 4, 5),
+        ('unsupported record version', 4, 6),
         ('old manifest rejected on wire', 4, 1),
         ('old v2 manifest rejected on wire', 4, 2),
         ('old v3 manifest rejected on wire', 4, 3),
-        ('invalid startup switch', len(seed) - 1, 2),
-        ('invalid LNA polarity', len(seed) - 2, 2),
-        ('invalid CTCSS level', len(seed) - 3, 128),
+        ('old v4 manifest rejected on wire', 4, 4),
+        ('invalid startup switch', len(seed) - 3, 2),
+        ('invalid LNA polarity', len(seed) - 4, 2),
+        ('invalid CTCSS level', len(seed) - 5, 128),
+        ('invalid DN deviation', len(seed) - 2, 0),
+        ('invalid DN mic gain', len(seed) - 1, 101),
+        ('inactive DN data', 95, 1),
         ('unknown theme', 40, 99),
         ('unknown contrast', 41, 99),
         ('bad boolean', 58, 2),
@@ -80,6 +92,14 @@ def fixtures():
         data = bytearray(seed)
         data[offset] = value
         struct.pack_into('<I', data, 12, zlib.crc32(data[:12] + data[16:]))
+        add(name, data)
+    dn_seed = bytes.fromhex(next(item['wire'] for item in valid if item['name'] == 'fusion-dn'))
+    for name, offset, value in [('TX DG-ID range', 95, 100), ('RX DG-ID boolean', 96, 2),
+                                ('RX DG-ID range', 97, 100)]:
+        data = bytearray(dn_seed)
+        data[offset] = value
+        length = struct.unpack_from('<H', data, 6)[0]
+        struct.pack_into('<I', data, 12, zlib.crc32(data[:12] + data[16:length]))
         add(name, data)
     return {'valid': valid, 'invalid': invalid}
 

@@ -16,6 +16,10 @@ bool same_operating(const RadioConfig &a, const RadioConfig &b) {
                 ? a.m17.destination == b.m17.destination && a.m17.can == b.m17.can &&
                       a.m17.rx_can_check == b.m17.rx_can_check &&
                       !strncmp(a.m17.callsign, b.m17.callsign, sizeof(a.m17.callsign))
+                : a.mode == Mode::FusionDn
+                    ? a.fusion.tx_dgid == b.fusion.tx_dgid &&
+                          a.fusion.rx_dgid_check == b.fusion.rx_dgid_check &&
+                          a.fusion.rx_dgid == b.fusion.rx_dgid
                 : same_tone(a.rx_tone, b.rx_tone) && same_tone(a.tx_tone, b.tx_tone));
 }
 
@@ -34,9 +38,16 @@ int validate_config(const RadioConfig &config) {
     if (config.power_mw == 0 || config.power_mw > caps.max_power_mw || config.squelch > 15 ||
         config.gain > 15 || config.fm_ctcss_level > 127 ||
         !valid_transmit_limit(config.transmit_limit_s) ||
-        (config.mode != Mode::Fm && config.mode != Mode::M17) ||
+        (config.mode != Mode::Fm && config.mode != Mode::M17 && config.mode != Mode::FusionDn) ||
         (config.bandwidth != Bandwidth::Narrow && config.bandwidth != Bandwidth::Wide)) {
         return -EINVAL;
+    }
+    if (!valid_fusion_audio_settings(config.fusion_audio) ||
+        (config.mode == Mode::FusionDn && !valid_fusion_channel_settings(config.fusion))) {
+        return -EINVAL;
+    }
+    if (config.mode == Mode::FusionDn && !caps.fusion_dn) {
+        return -ENOTSUP;
     }
     if (config.mode == Mode::M17 && !valid_m17_settings(config.m17)) {
         return -EINVAL;
@@ -54,7 +65,7 @@ int validate_config(const RadioConfig &config) {
             return -ENOTSUP;
         }
     }
-    // An unset local callsign is valid for reception, but never for M17 TX.
+    // An unset local callsign is valid for reception, but never for digital voice TX.
     if (config.callsign[0] && !valid_callsign(config.callsign)) {
         return -EINVAL;
     }
@@ -188,6 +199,9 @@ int RadioController::configure(const RadioConfig &config, const FmRxControls &co
         return fail(error);
     }
     state_.config = config;
+    if (!state_.fusion_enabled) {
+        state_.fusion_settings = fusion_settings_for(config);
+    }
     state_.fm_rx_controls = controls;
     state_.receive_override = ReceiveOverride::Normal;
     const int result = receive();
@@ -230,6 +244,10 @@ int RadioController::execute(const RadioCommand &command) {
                 if (!error) {
                     state_.fusion_enabled = command.fusion_enabled;
                     state_.fusion_settings = command.fusion_settings;
+                    memset(state_.fusion_settings.callsign, 0,
+                           sizeof(state_.fusion_settings.callsign));
+                    memcpy(state_.fusion_settings.callsign, state_.config.callsign,
+                           sizeof(state_.config.callsign));
                     fusion_epoch_ = command.fusion_epoch;
                     state_.receive_override = ReceiveOverride::Normal;
                     radio_remote_session(0);
@@ -396,6 +414,21 @@ int RadioController::execute(const RadioCommand &command) {
             } else if (state_.config.fm_ctcss_level != command.config.fm_ctcss_level) {
                 RadioConfig config = state_.config;
                 config.fm_ctcss_level = command.config.fm_ctcss_level;
+                error = configure(config, state_.fm_rx_controls);
+            }
+            break;
+        case CommandKind::FusionAudio:
+            if (command.expected_generation != state_.generation ||
+                command.expected_revision != state_.configuration_revision ||
+                !same_selection(command.selection, state_.selection)) {
+                error = -ESTALE;
+            } else if (!valid_fusion_audio_settings(command.config.fusion_audio)) {
+                error = -EINVAL;
+            } else if (state_.phase != RadioPhase::Receiving || ptt_ || radio_ptt_requested()) {
+                error = -EBUSY;
+            } else {
+                RadioConfig config = state_.config;
+                config.fusion_audio = command.config.fusion_audio;
                 error = configure(config, state_.fm_rx_controls);
             }
             break;
@@ -566,12 +599,13 @@ void RadioController::apply_ptt(bool pressed, bool remote) {
             state_.ptt_error = -EPERM;
             return;
         }
-        if (!state_.fusion_enabled && state_.config.mode == Mode::M17 &&
+        if ((state_.fusion_enabled || state_.config.mode != Mode::Fm) &&
             !valid_callsign(state_.config.callsign)) {
             state_.ptt_error = -EADDRNOTAVAIL;
             return;
         }
-        if (state_.fusion_enabled && state_.fusion_settings.source == FusionSource::Microphone &&
+        if ((state_.config.mode == Mode::FusionDn || state_.fusion_enabled) &&
+            (!state_.fusion_enabled || state_.fusion_settings.source == FusionSource::Microphone) &&
             !backend_status().fusion_status.codec_encode_available) {
             state_.ptt_error = -ENOTSUP;
             return;
@@ -751,6 +785,7 @@ void RadioController::stop_fusion() {
         return;
     }
     state_.fusion_enabled = false;
+    state_.fusion_settings = fusion_settings_for(state_.config);
     ptt_armed_ = false;
     backend_stop();
     int error = backend_fusion(false, state_.fusion_settings);
@@ -802,7 +837,7 @@ void RadioController::poll() {
         fail(status.error);
         return;
     }
-    if (state_.fusion_enabled) {
+    if (state_.fusion_enabled || state_.config.mode == Mode::FusionDn) {
         state_.fusion_status = status.fusion_status;
         if (state_.phase == RadioPhase::Transmitting &&
             status.fusion_status.phase == FusionPhase::Finished) {

@@ -7,7 +7,8 @@
 
 namespace ht {
 static constexpr RadioCapabilities capabilities{
-    {{136000000, 174000000}, {400000000, 480000000}}, 5000, true, true, false, true, true, true};
+    {{136000000, 174000000}, {400000000, 480000000}}, 5000, true, true, false, true, true, true,
+    IS_ENABLED(CONFIG_HT_FUSION_PROTOCOL)};
 static K_MUTEX_DEFINE(peripheral_mutex);
 static BackendStatus observation;
 static bool transmitting;
@@ -145,12 +146,12 @@ void backend_stop() {
 BackendStatus backend_status() {
     k_mutex_lock(&peripheral_mutex, K_FOREVER);
     BackendStatus result = observation;
-    if (fusion_enabled) {
+    if (fusion_enabled || configuration.mode == Mode::FusionDn) {
         result.fusion_status.codec_encode_available = IS_ENABLED(CONFIG_HT_AMBE_CODEC_BUILTIN);
         result.fusion_status.codec_decode_available = IS_ENABLED(CONFIG_HT_AMBE_CODEC_BUILTIN);
         result.fusion_status.codec_error = IS_ENABLED(CONFIG_HT_AMBE_CODEC_BUILTIN) ? 0 : -ENODEV;
         result.fusion_status.phase = transmitting ? FusionPhase::Transmitting : FusionPhase::Receiving;
-        if (transmitting && fusion_settings.source == FusionSource::Tone &&
+        if (fusion_enabled && transmitting && fusion_settings.source == FusionSource::Tone &&
             k_uptime_get() - fusion_started >= 5400) {
             result.fusion_status.phase = FusionPhase::Finished;
         }

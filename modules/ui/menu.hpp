@@ -30,6 +30,8 @@ enum MenuItem {
     FmAfDacGainItem,
     FmCtcssLevelItem,
     LnaPolarityItem,
+    DnMicGainItem,
+    DnDeviationItem,
     RadioItem,
     DevelopmentItem,
     CodecStatsItem,

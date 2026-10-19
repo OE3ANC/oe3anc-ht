@@ -1,13 +1,13 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""Explicit HTDB manifest v4 / channel-bank v1 Linux-profile codec; no native struct layout is serialized."""
+"""Explicit HTDB manifest v5 / channel v2 / bank v1 Linux-profile codec; no native struct layout is serialized."""
 import json
 import struct
 import zlib
 
 import codeplug
 
-MAX_RECORD = 1190
-MAX_PROFILE = 1190 + 256 * 87 + 16 * 1071
+MAX_RECORD = 1195
+MAX_PROFILE = 1195 + 256 * 90 + 16 * 1071
 
 
 def string(value, size):
@@ -31,7 +31,7 @@ def configuration(value):
     return (
         struct.pack(
             '<BBBBIII',
-            ('fm', 'm17').index(value['mode']),
+            ('fm', 'm17', 'dn').index(value['mode']),
             ('narrow', 'wide').index(value['bandwidth']),
             value['squelch'],
             value['tx_inhibit'],
@@ -50,11 +50,14 @@ def configuration(value):
         )
         + string(destination.get('callsign', ''), 10)
         + b'\0\0'
+        + struct.pack('<BBB', value.get('fusion', {}).get('tx_dgid', 0),
+                      value.get('fusion', {}).get('rx_dgid_check', False),
+                      value.get('fusion', {}).get('rx_dgid', 0))
     )
 
 
 def envelope(kind, payload, generation=1):
-    header = b'HTDB' + struct.pack('<BBHI', 4 if kind == 1 else 1, kind, len(payload) + 16, generation)
+    header = b'HTDB' + struct.pack('<BBHI', 5 if kind == 1 else 2 if kind == 2 else 1, kind, len(payload) + 16, generation)
     return header + struct.pack('<I', zlib.crc32(header + payload)) + payload
 
 
@@ -99,6 +102,8 @@ def manifest(value, generation=1):
     payload += struct.pack('<IBB', g['vfo_step_hz'], g.get('fm_ctcss_level', 74),
                            g.get('lna_inverted', False))
     payload += struct.pack('<B', ui.get('startup_animation', True))
+    audio = g.get('fusion_audio', {'level': 50, 'mic_gain': 25})
+    payload += struct.pack('<BB', audio['level'], audio['mic_gain'])
     return envelope(1, payload, generation)
 
 
@@ -181,7 +186,8 @@ class Reader:
         payload = self.get(size - 16)
         if zlib.crc32(header[:12] + payload) != checksum:
             codeplug.fail(self.label, 'record CRC mismatch')
-        if version != 1 and not (kind == 1 and version in (2, 3, 4)):
+        if (version != 1 and not (kind == 1 and version in (2, 3, 4, 5))
+                and not (kind == 2 and version == 2)):
             codeplug.fail(self.label, f'unsupported binary version {version}')
         if found_kind != kind or not found_generation or generation not in (None, found_generation):
             codeplug.fail(self.label, 'record kind/generation mismatch')
@@ -205,8 +211,8 @@ def read_tone(reader):
     return {'kind': kind, 'code': f'{value:03o}', 'polarity': 'inverted' if inverted else 'normal'}
 
 
-def read_configuration(reader):
-    mode = reader.enum(('fm', 'm17'))
+def read_configuration(reader, fusion=False):
+    mode = reader.enum(('fm', 'm17', 'dn') if fusion else ('fm', 'm17'))
     bandwidth = reader.enum(('narrow', 'wide'))
     (squelch,) = reader.unpack('<B')
     inhibit = reader.boolean()
@@ -218,6 +224,13 @@ def read_configuration(reader):
     reader.zero(1)
     station = reader.string(10)
     reader.zero(2)
+    tx_dgid = reader.unpack('<B')[0] if fusion else 0
+    rx_dgid_check = reader.boolean() if fusion else False
+    rx_dgid = reader.unpack('<B')[0] if fusion else 0
+    if mode != 'dn' and (tx_dgid or rx_dgid_check or rx_dgid):
+        codeplug.fail(reader.label, 'inactive Fusion fields must be defaults')
+    if mode != 'm17' and (destination != 'broadcast' or can or can_check or station):
+        codeplug.fail(reader.label, 'inactive M17 fields must be defaults')
     if destination == 'broadcast' and station:
         codeplug.fail(reader.label, 'noncanonical broadcast station')
     result = dict(
@@ -236,6 +249,9 @@ def read_configuration(reader):
     else:
         if rx_tone['kind'] != 'none' or tx_tone['kind'] != 'none':
             codeplug.fail(reader.label, 'inactive FM tones must be disabled')
+        if mode == 'dn':
+            result['fusion'] = dict(tx_dgid=tx_dgid, rx_dgid_check=rx_dgid_check, rx_dgid=rx_dgid)
+            return result
         address = {'kind': destination}
         if destination == 'station':
             address['callsign'] = station
@@ -274,20 +290,24 @@ def decode(data):
     global_settings = read_global(first)
     operating = first.enum(('vfo', 'memory'))
     bank_id, channel_id = first.unpack('<II')
-    vfo = read_configuration(first)
+    vfo = read_configuration(first, first.version >= 5)
     channel_ids = [first.unpack('<I')[0] for _ in range(channel_count)]
     bank_ids = [first.unpack('<I')[0] for _ in range(bank_count)]
     global_settings['vfo_step_hz'] = first.unpack('<I')[0]
     global_settings['fm_ctcss_level'] = first.unpack('<B')[0] if first.version >= 2 else 74
     global_settings['lna_inverted'] = first.boolean() if first.version >= 3 else False
     global_settings['ui']['startup_animation'] = first.boolean() if first.version >= 4 else True
+    global_settings['fusion_audio'] = (
+        dict(level=first.unpack('<B')[0], mic_gain=first.unpack('<B')[0])
+        if first.version >= 5 else dict(level=50, mic_gain=25)
+    )
     first.finish()
     channels, banks = [], []
     for index, expected_id in enumerate(channel_ids):
         item, _ = records.record(2, generation)
         record_id, number = item.unpack('<IH')
         name = item.string(25)
-        config = read_configuration(item)
+        config = read_configuration(item, item.version >= 2)
         item.finish()
         if record_id != expected_id:
             codeplug.fail(f'$profile.channels[{index}]', 'ID differs from manifest')

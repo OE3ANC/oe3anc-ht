@@ -105,10 +105,11 @@ function tone(value, path) {
 }
 export function validateConfiguration(value, path) {
     object(value, path);
-    choice(value.mode, ['fm', 'm17'], path + '.mode');
+    choice(value.mode, ['fm', 'm17', 'dn'], path + '.mode');
     fields(
         value,
-        'mode rx_frequency_hz tx_frequency_hz tx_inhibit power_mw bandwidth squelch ' + value.mode,
+        'mode rx_frequency_hz tx_frequency_hz tx_inhibit power_mw bandwidth squelch ' +
+            (value.mode === 'dn' ? 'fusion' : value.mode),
         path
     );
     for (const key of ['rx_frequency_hz', 'tx_frequency_hz']) {
@@ -122,12 +123,18 @@ export function validateConfiguration(value, path) {
     integer(value.power_mw, 1, 5000, path + '.power_mw');
     choice(value.bandwidth, ['narrow', 'wide'], path + '.bandwidth');
     integer(value.squelch, 0, 15, path + '.squelch');
-    const specific = value[value.mode];
-    const subpath = path + '.' + value.mode;
+    const branch = value.mode === 'dn' ? 'fusion' : value.mode;
+    const specific = value[branch];
+    const subpath = path + '.' + branch;
     if (value.mode === 'fm') {
         fields(specific, 'rx_tone tx_tone', subpath);
         tone(specific.rx_tone, subpath + '.rx_tone');
         tone(specific.tx_tone, subpath + '.tx_tone');
+    } else if (value.mode === 'dn') {
+        fields(specific, 'tx_dgid rx_dgid_check rx_dgid', subpath);
+        integer(specific.tx_dgid, 0, 99, subpath + '.tx_dgid');
+        integer(specific.rx_dgid, 0, 99, subpath + '.rx_dgid');
+        boolean(specific.rx_dgid_check, subpath + '.rx_dgid_check');
     } else {
         fields(specific, 'destination can rx_can_check', subpath);
         integer(specific.can, 0, 15, subpath + '.can');
@@ -163,7 +170,8 @@ export function validate(document) {
         g,
         'local_callsign gain transmit_limit_s ui vfo_step_hz' +
             (Object.hasOwn(g, 'fm_ctcss_level') ? ' fm_ctcss_level' : '') +
-            (Object.hasOwn(g, 'lna_inverted') ? ' lna_inverted' : ''),
+            (Object.hasOwn(g, 'lna_inverted') ? ' lna_inverted' : '') +
+            (Object.hasOwn(g, 'fusion_audio') ? ' fusion_audio' : ''),
         '$.global'
     );
     integer(
@@ -172,6 +180,10 @@ export function validate(document) {
         127,
         '$.global.fm_ctcss_level'
     );
+    const audio = Object.hasOwn(g, 'fusion_audio') ? g.fusion_audio : { level: 50, mic_gain: 25 };
+    fields(audio, 'level mic_gain', '$.global.fusion_audio');
+    integer(audio.level, 1, 100, '$.global.fusion_audio.level');
+    integer(audio.mic_gain, 1, 100, '$.global.fusion_audio.mic_gain');
     choice(g.vfo_step_hz, VFO_STEPS_HZ, '$.global.vfo_step_hz');
     callsign(g.local_callsign, '$.global.local_callsign', true);
     integer(g.gain, 0, 15, '$.global.gain');
@@ -264,6 +276,7 @@ export function validate(document) {
         global: {
             fm_ctcss_level: 74,
             lna_inverted: false,
+            fusion_audio: audio,
             ...g,
             ui: { startup_animation: true, ...g.ui }
         }
@@ -307,6 +320,7 @@ export function fresh() {
             fm_ctcss_level: 74,
             lna_inverted: false,
             vfo_step_hz: 12500,
+            fusion_audio: { level: 50, mic_gain: 25 },
             ui: {
                 theme: 'midnight',
                 contrast: 'normal',

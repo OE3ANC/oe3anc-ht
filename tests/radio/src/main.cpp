@@ -1276,6 +1276,13 @@ ZTEST(radio, test_limit_command_held_timeout_requires_release_before_change) {
     radio_service();
 }
 
+static void fusion_callsign() {
+    RadioCommand command;
+    command.config = radio_snapshot().config;
+    strcpy(command.config.callsign, "OE3ANC");
+    execute(command);
+}
+
 static RadioCommand fusion_command() {
     const auto state = radio_snapshot();
     RadioCommand command;
@@ -1290,6 +1297,7 @@ static RadioCommand fusion_command() {
 }
 
 ZTEST(radio, test_fusion_stop_invalidates_queued_enable_and_disarms_held_ptt) {
+    fusion_callsign();
     auto command = fusion_command();
     zassert_ok(radio_submit(command));
     radio_fusion_stop();
@@ -1350,6 +1358,7 @@ ZTEST(radio, test_fusion_ptt_and_power_invalidate_queued_enable) {
 }
 
 ZTEST(radio, test_fusion_reference_completion_requires_release_and_config_resets_mode) {
+    fusion_callsign();
     auto command = fusion_command();
     command.fusion_settings.source = FusionSource::Tone;
     execute(command);
@@ -1367,4 +1376,48 @@ ZTEST(radio, test_fusion_reference_completion_requires_release_and_config_resets
     configure.config = radio_snapshot().config;
     execute(configure);
     zassert_false(radio_snapshot().fusion_enabled);
+}
+
+ZTEST(radio, test_dn_split_global_callsign_and_development_exit) {
+    RadioConfig config;
+    config.mode = Mode::FusionDn;
+    config.rx_frequency_hz = 438500000;
+    config.tx_frequency_hz = 430900000;
+    config.fusion = {23, true, 45};
+    zassert_ok(radio_start(config));
+    radio_ptt(true);
+    radio_service();
+    zassert_equal(radio_snapshot().ptt_error, -EADDRNOTAVAIL);
+    zassert_false(emulator_transmitting());
+    radio_ptt(false);
+    radio_service();
+    fusion_callsign();
+    const auto normal = radio_snapshot().fusion_settings;
+    zassert_equal(strcmp(normal.callsign, "OE3ANC"), 0);
+    zassert_equal(normal.tx_dgid, 23);
+    zassert_true(normal.rx_dgid_check);
+    zassert_equal(normal.rx_dgid, 45);
+    zassert_true(normal.invert);
+    zassert_true(normal.rx_audio);
+    zassert_equal(normal.mic_gain, 25);
+    zassert_equal(normal.source, FusionSource::Microphone);
+    radio_ptt(true);
+    radio_service();
+    zassert_true(emulator_transmitting());
+    zassert_equal(emulator_tuned_frequency(), config.tx_frequency_hz);
+    radio_ptt(false);
+    radio_service();
+    zassert_false(emulator_transmitting());
+    zassert_equal(emulator_tuned_frequency(), config.rx_frequency_hz);
+    auto command = fusion_command();
+    command.fusion_settings.source = FusionSource::Tone;
+    strcpy(command.fusion_settings.callsign, "WRONG");
+    execute(command);
+    zassert_equal(strcmp(radio_snapshot().fusion_settings.callsign, "OE3ANC"), 0);
+    radio_fusion_stop();
+    radio_service();
+    zassert_false(radio_snapshot().fusion_enabled);
+    zassert_equal(radio_snapshot().config.mode, Mode::FusionDn);
+    zassert_equal(radio_snapshot().fusion_settings.source, FusionSource::Microphone);
+    zassert_equal(radio_snapshot().fusion_settings.tx_dgid, 23);
 }

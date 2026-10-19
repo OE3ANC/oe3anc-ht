@@ -94,10 +94,10 @@ def configuration(value, path):
     if type(value) is not dict:
         fail(path, 'expected an operating configuration')
     mode = value.get('mode')
-    choice(mode, ('fm', 'm17'), path + '.mode')
+    choice(mode, ('fm', 'm17', 'dn'), path + '.mode')
     fields(
         value,
-        'mode rx_frequency_hz tx_frequency_hz tx_inhibit power_mw bandwidth squelch ' + mode,
+        'mode rx_frequency_hz tx_frequency_hz tx_inhibit power_mw bandwidth squelch ' + ('fusion' if mode == 'dn' else mode),
         path,
     )
     for key in ('rx_frequency_hz', 'tx_frequency_hz'):
@@ -109,11 +109,17 @@ def configuration(value, path):
     integer(value['power_mw'], 1, 5000, path + '.power_mw')
     choice(value['bandwidth'], ('narrow', 'wide'), path + '.bandwidth')
     integer(value['squelch'], 0, 15, path + '.squelch')
-    specific, subpath = value[mode], path + '.' + mode
+    branch = 'fusion' if mode == 'dn' else mode
+    specific, subpath = value[branch], path + '.' + branch
     if mode == 'fm':
         fields(specific, 'rx_tone tx_tone', subpath)
         tone(specific['rx_tone'], subpath + '.rx_tone')
         tone(specific['tx_tone'], subpath + '.tx_tone')
+    elif mode == 'dn':
+        fields(specific, 'tx_dgid rx_dgid_check rx_dgid', subpath)
+        integer(specific['tx_dgid'], 0, 99, subpath + '.tx_dgid')
+        integer(specific['rx_dgid'], 0, 99, subpath + '.rx_dgid')
+        boolean(specific['rx_dgid_check'], subpath + '.rx_dgid_check')
     else:
         fields(specific, 'destination can rx_can_check', subpath)
         integer(specific['can'], 0, 15, subpath + '.can')
@@ -151,9 +157,14 @@ def validate(document):
         global_settings,
         'local_callsign gain transmit_limit_s ui vfo_step_hz'
         + (' fm_ctcss_level' if 'fm_ctcss_level' in global_settings else '')
-        + (' lna_inverted' if 'lna_inverted' in global_settings else ''),
+        + (' lna_inverted' if 'lna_inverted' in global_settings else '')
+        + (' fusion_audio' if 'fusion_audio' in global_settings else ''),
         '$.global',
     )
+    audio = global_settings.get('fusion_audio', {'level': 50, 'mic_gain': 25})
+    fields(audio, 'level mic_gain', '$.global.fusion_audio')
+    for key in ('level', 'mic_gain'):
+        integer(audio[key], 1, 100, '$.global.fusion_audio.' + key)
     boolean(global_settings.get('lna_inverted', False), '$.global.lna_inverted')
     integer(global_settings.get('fm_ctcss_level', 74), 0, 127, '$.global.fm_ctcss_level')
     choice(global_settings['vfo_step_hz'], VFO_STEPS_HZ, '$.global.vfo_step_hz')
@@ -221,7 +232,16 @@ def validate(document):
     if selection['bank_id'] is not None and selection['channel_id'] is not None:
         if selection['channel_id'] not in banks[selection['bank_id']]['channel_ids']:
             fail('$.selection.channel_id', 'selected channel is outside the selected bank')
-    return {**document, "global": {"fm_ctcss_level": 74, "lna_inverted": False, **global_settings, "ui": {"startup_animation": True, **ui}}}
+    return {
+        **document,
+        'global': {
+            'fm_ctcss_level': 74,
+            'lna_inverted': False,
+            'fusion_audio': audio,
+            **global_settings,
+            'ui': {'startup_animation': True, **ui},
+        },
+    }
 
 
 def load(path):

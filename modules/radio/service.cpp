@@ -83,7 +83,7 @@ int radio_remote_ptt_press(uint64_t session, uint32_t token) {
                 : atomic_get(&ptt_pressed) || state.phase != RadioPhase::Receiving ? -EBUSY
                 : state.modem_enabled || state.fusion_enabled                     ? -EBUSY
                 : state.config.tx_inhibit                                         ? -EPERM
-                : state.config.mode == Mode::M17 && !valid_callsign(state.config.callsign)
+                : state.config.mode != Mode::Fm && !valid_callsign(state.config.callsign)
                     ? -EINVAL
                     : 0;
     const auto key = k_spin_lock(&remote_lock);

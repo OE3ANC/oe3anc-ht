@@ -61,8 +61,8 @@ Branch codex/fusion-dn from main 473461d, preserving other work branches.
 ## Fusion DN normal-mode integration — grill-me decisions
 
 User confirms F5 hardware RX works and TX levels are good at25% microphone gain.
-Deviation/audio calibration remains a later bench task. Planning only until the
-grill-me phase concludes; no implementation changes in this checkpoint.
+Deviation/audio calibration remains a later bench task. Normal-mode integration
+was approved after the codec-boundary build passed on hardware.
 
 Agreed scope: Fusion DN selectable in channels/VFO and companion; home label DN.
 Support ordinary separate RX/TX frequencies and offsets like FM/M17, not a
@@ -72,13 +72,13 @@ DMR slot timing requirement. Use global callsign, matching M17 behavior when
 unset: RX allowed, TX rejected. Per-channel TX DG-ID00 and optional RX DG-ID
 filter, defaultAll. Defaults Mic, RXaudioon, invertedTX, micgain25%; retain guards.
 Keep development Tone/polarity/gain/deviation/diagnostics as temporary overrides;
-normal mode returns to microphone after reboot. Proposed saved global DN mic
+normal mode returns to microphone after reboot. Saved global DN mic
 gain/deviation settings; no channel-specific audio calibration. Paired companion
 editing/validation/import/export; preserve existing FM/M17 data and settings.
 
 | ID | Status | Deliverable and acceptance | Evidence |
 |---|---|---|---|
-| F6 | READY | Integrate normal Fusion DN mode across radio/channel/VFO/persistence and companion; global callsign gate, split frequencies, per-channel DG-ID, global audio defaults and development overrides. Preserve RF ownership/PTT cancellation and existing channels. | Planning decisions above; independent review, focused radio/storage/UI/protocol regressions, full paired gate, exact matching local packages and bench guide required. No automatic flash/push/release; no WIRES-X/VW or DMR. |
+| F6 | DONE | Integrate normal Fusion DN mode across radio/channel/VFO/persistence and companion; global callsign gate, split frequencies, per-channel DG-ID, global audio defaults and development overrides. Preserve RF ownership/PTT cancellation and existing channels. | Full paired gate f6-full-gate.log PASS (48 render pairs), f6-sanitizers.log PASS, independent review f6-review.txt clear after persistence/VFO-apply fixes. Legacy FM tone preservation and DN UI/storage regressions pass. Paired packages dn-mode-handoff verified in f6-verify.log; guide docs/fusion-bench.md. Physical repeater/deviation checks pending; no push/flash. |
 
 ## Codec boundary before normal-mode integration
 

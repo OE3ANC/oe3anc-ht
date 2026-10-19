@@ -86,6 +86,9 @@ bool UiModel::channel_row_available(unsigned position) const {
     if (editing_vfo_ && (position < 2 || position == 7)) {
         return false;
     }
+    if (position == 11 && channel_draft_.configuration.mode == Mode::FusionDn) {
+        return false;
+    }
     if (position == 13) {
         return editing_vfo_ || channel_draft_.id;
     }
@@ -265,6 +268,7 @@ void UiModel::review_channel() {
     radio.rx_tone = op.rx_tone;
     radio.tx_tone = op.tx_tone;
     radio.m17 = op.m17;
+    radio.fusion = op.fusion;
     if (!error_) {
         error_ = validate_config(radio);
     }
@@ -472,8 +476,8 @@ void UiModel::channel_input(const UiInput &input) {
     }
     const unsigned position = edit_page_ * 4 + edit_cursor_;
     if ((position >= 4 && position <= 6) || position == 8 ||
-        (position == 9 && channel_draft_.configuration.mode == Mode::Fm) ||
-        ((position == 10 || position == 11) && channel_draft_.configuration.mode == Mode::M17)) {
+        (position == 9 && channel_draft_.configuration.mode != Mode::M17) ||
+        ((position == 10 || position == 11) && channel_draft_.configuration.mode != Mode::Fm)) {
         channel_field_original_ = channel_draft_.configuration;
         channel_editing_ = true;
         return;
@@ -567,13 +571,11 @@ void UiModel::change_channel_value(int direction) {
     auto &op = channel_draft_.configuration;
     switch (edit_page_ * 4 + edit_cursor_) {
     case 4:
-        if (!backend_capabilities().m17) {
-            return;
-        }
-        op.mode = op.mode == Mode::Fm ? Mode::M17 : Mode::Fm;
+        op.mode = next_mode(op.mode, direction, backend_capabilities());
         op.rx_tone = {};
         op.tx_tone = {};
         op.m17 = {};
+        op.fusion = {};
         break;
     case 5:
         op.tx_inhibit = !op.tx_inhibit;
@@ -593,6 +595,8 @@ void UiModel::change_channel_value(int direction) {
     case 8:
         if (op.mode == Mode::Fm) {
             op.bandwidth = op.bandwidth == Bandwidth::Wide ? Bandwidth::Narrow : Bandwidth::Wide;
+        } else if (op.mode == Mode::FusionDn) {
+            op.fusion.tx_dgid = (op.fusion.tx_dgid + 100 + direction) % 100;
         } else {
             op.m17.destination = op.m17.destination == Destination::Station ? Destination::Broadcast
                                                                             : Destination::Station;
@@ -602,10 +606,18 @@ void UiModel::change_channel_value(int direction) {
         }
         break;
     case 9:
-        op.squelch = (op.squelch + 16 + direction) % 16;
+        if (op.mode == Mode::FusionDn) {
+            op.fusion.rx_dgid_check = !op.fusion.rx_dgid_check;
+        } else {
+            op.squelch = (op.squelch + 16 + direction) % 16;
+        }
         break;
     case 10:
-        op.m17.can = (op.m17.can + 16 + direction) % 16;
+        if (op.mode == Mode::FusionDn) {
+            op.fusion.rx_dgid = (op.fusion.rx_dgid + 100 + direction) % 100;
+        } else {
+            op.m17.can = (op.m17.can + 16 + direction) % 16;
+        }
         break;
     case 11:
         op.m17.rx_can_check = !op.m17.rx_can_check;
@@ -694,7 +706,7 @@ void UiModel::channel_lines(char (&text)[8][32]) const {
             names[1] = "TX inhibit";
             names[2] = "Power";
             names[3] = "Bank";
-            strcpy(values[0], op.mode == Mode::Fm ? "FM" : "M17");
+            strcpy(values[0], op.mode == Mode::FusionDn ? "Fusion DN" : mode_label(op.mode));
             strcpy(values[1], op.tx_inhibit ? "On" : "Off");
             char power[16];
             ui_format_power(power, op.power_mw);
@@ -723,6 +735,14 @@ void UiModel::channel_lines(char (&text)[8][32]) const {
                 snprintf(values[1], 25, "%u", op.squelch);
                 tone_text(values[2], 25, op.rx_tone);
                 tone_text(values[3], 25, op.tx_tone);
+            } else if (op.mode == Mode::FusionDn) {
+                names[0] = "TX DG-ID";
+                names[1] = "RX filter";
+                names[2] = "RX DG-ID";
+                names[3] = "";
+                snprintf(values[0], 25, "%02u", op.fusion.tx_dgid);
+                strcpy(values[1], op.fusion.rx_dgid_check ? "DG-ID" : "All");
+                snprintf(values[2], 25, "%02u", op.fusion.rx_dgid);
             } else {
                 names[0] = "Destination";
                 names[1] = "Station";

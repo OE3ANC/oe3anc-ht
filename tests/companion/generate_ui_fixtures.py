@@ -238,7 +238,7 @@ def fixtures():
     extra = example(2)
     extra['list'].update(title='FUSION DN TEST', detail='PTT sends / BACK exits', cursor=0, count=20,
                          rows=[dict(name=name, prefix='', suffix='') for name in
-                               ['Fusion: on', 'TX source: Mic', 'Call: N0CALL', 'TX DG-ID: 00']])
+                               ['Test override: on', 'TX source: Mic', 'Call: N0CALL', 'TX DG-ID: 00']])
     extra['actions'] = ['OK Select', 'BACK Exit', 'P1 Prev', 'P2 Next']
     valid.append(dict(name='fusion-menu', document=extra))
     extra = example(6)

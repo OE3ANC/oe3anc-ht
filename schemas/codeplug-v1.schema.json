@@ -150,6 +150,33 @@
           "maximum": 127,
           "default": 74,
           "description": "Global FM CTCSS transmit gain code; not deviation in Hz. Omitted public v1 field defaults to 74."
+        },
+        "fusion_audio": {
+          "type": "object",
+          "properties": {
+            "level": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100,
+              "default": 50,
+              "description": "Fusion DN TX deviation scale; not Hz."
+            },
+            "mic_gain": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100,
+              "default": 25
+            }
+          },
+          "required": [
+            "level",
+            "mic_gain"
+          ],
+          "additionalProperties": false,
+          "default": {
+            "level": 50,
+            "mic_gain": 25
+          }
         }
       },
       "required": [
@@ -567,6 +594,98 @@
             "bandwidth",
             "squelch",
             "m17"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "mode": {
+              "const": "dn"
+            },
+            "rx_frequency_hz": {
+              "type": "integer",
+              "anyOf": [
+                {
+                  "type": "integer",
+                  "minimum": 136000000,
+                  "maximum": 174000000
+                },
+                {
+                  "type": "integer",
+                  "minimum": 400000000,
+                  "maximum": 480000000
+                }
+              ]
+            },
+            "tx_frequency_hz": {
+              "type": "integer",
+              "anyOf": [
+                {
+                  "type": "integer",
+                  "minimum": 136000000,
+                  "maximum": 174000000
+                },
+                {
+                  "type": "integer",
+                  "minimum": 400000000,
+                  "maximum": 480000000
+                }
+              ]
+            },
+            "tx_inhibit": {
+              "type": "boolean"
+            },
+            "power_mw": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 5000
+            },
+            "bandwidth": {
+              "enum": [
+                "narrow",
+                "wide"
+              ]
+            },
+            "squelch": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 15
+            },
+            "fusion": {
+              "type": "object",
+              "properties": {
+                "tx_dgid": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 99
+                },
+                "rx_dgid_check": {
+                  "type": "boolean"
+                },
+                "rx_dgid": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 99
+                }
+              },
+              "required": [
+                "tx_dgid",
+                "rx_dgid_check",
+                "rx_dgid"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "required": [
+            "mode",
+            "rx_frequency_hz",
+            "tx_frequency_hz",
+            "tx_inhibit",
+            "power_mw",
+            "bandwidth",
+            "squelch",
+            "fusion"
           ],
           "additionalProperties": false
         }

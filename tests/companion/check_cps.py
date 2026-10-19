@@ -45,7 +45,20 @@ def main():
             document = copy.deepcopy(seed)
             document['global']['ui']['theme'] = theme
             add('theme ' + theme, json.dumps(document))
+        dn = copy.deepcopy(seed)
+        dn['vfo']['mode'] = 'dn'
+        dn['vfo'].pop('fm')
+        dn['vfo']['fusion'] = dict(tx_dgid=99, rx_dgid_check=True, rx_dgid=42)
+        add('Fusion DN', json.dumps(dn))
+        for field, value in [('tx_dgid', 100), ('rx_dgid', -1), ('rx_dgid_check', 1)]:
+            damaged = copy.deepcopy(dn)
+            damaged['vfo']['fusion'][field] = value
+            add('invalid Fusion ' + field, json.dumps(damaged))
         mutations = [
+            ('DN audio gain zero', lambda d: d['global']['fusion_audio'].update(mic_gain=0)),
+            ('DN audio deviation range', lambda d: d['global']['fusion_audio'].update(level=101)),
+            ('null DN audio', lambda d: d['global'].update(fusion_audio=None)),
+            ('missing DN audio defaults', lambda d: d['global'].pop('fusion_audio')),
             ('inverted LNA', lambda d: d['global'].update(lna_inverted=True)),
             ('integer LNA polarity', lambda d: d['global'].update(lna_inverted=1)),
             ('null LNA polarity', lambda d: d['global'].update(lna_inverted=None)),

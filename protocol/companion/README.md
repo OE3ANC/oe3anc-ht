@@ -1,4 +1,4 @@
-# Companion application protocol 1.8
+# Companion application protocol 1.9
 
 This document and `contract.json` are the normative definition. `fixtures.json`
 contains frozen examples used by both codecs. Generated constants belong to both
@@ -54,7 +54,7 @@ complete wire frame at most 219 bytes, below the backend's 256-byte write limit.
 | --- | --- | --- |
 | 0 | 2 | Magic ASCII `HT` (`48 54`) |
 | 2 | 1 | Protocol major, currently 1 |
-| 3 | 1 | Protocol minor, currently 8 |
+| 3 | 1 | Protocol minor, currently 9 |
 | 4 | 1 | Message ID |
 | 5 | 1 | Flags: request 0, response 1; other values invalid |
 | 6 | 2 | Payload length, 0..192 |
@@ -142,8 +142,8 @@ a transfer runs, waiting for any already outstanding PING before starting it.
 
 ## Complete CPS transfer
 
-The [CPS binary v3 definition](cps-binary.md) and `cps-fixtures.json` define the
-complete payload. It is at most 40,596 bytes, including every bank containing
+The [CPS binary v5 definition](cps-binary.md) and `cps-fixtures.json` define the
+complete payload. It is at most 41,371 bytes, including every bank containing
 all 256 channels. The 192-byte frame limit stays unchanged; chunks carry at most
 180 data bytes. Only one CPS transfer/baseline/result is retained per session.
 All integers below are unsigned LE unless explicitly a status/flags byte.
@@ -438,3 +438,13 @@ The shared menu and callsign editor carry its settings and diagnostics through
 existing presentation fields and front-panel key events. This adds no persisted
 channel mode, codeplug format change, remote PTT or browser audio transport.
 Protocol 1.7 peers must upgrade to the matching firmware/companion pair.
+
+## Protocol 1.9 Fusion DN channels
+
+Fusion DN is a normal VFO/channel mode (`dn` in JSON, `DN` in presentation).
+CPS binary v5 uses manifest v5/channel v2/bank v1 and raises the maximum payload
+to 41,371 bytes. Per-channel DG-IDs and saved global Fusion audio controls are
+paired with the firmware; [CPS compatibility](cps-binary.md) specifies defaults
+and backward reading of existing FM/M17 records. Development controls remain
+transient. Empty global callsigns allow reception but reject M17/Fusion voice TX.
+Existing session/release matching and radio-owned navigation/PTT guards apply.

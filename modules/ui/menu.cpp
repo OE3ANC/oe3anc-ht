@@ -10,7 +10,8 @@ namespace ht {
 static const MenuItem main_menu[] = {EditChannelItem, ChannelsItem,  BanksItem,  RadioItem,
                                      AppearanceItem,  BacklightItem, StatusItem, DevelopmentItem,
                                      ModemItem};
-static const MenuItem radio_menu[] = {OperatingItem, VfoStepItem, CallsignItem, TransmitLimitItem};
+static const MenuItem radio_menu[] = {OperatingItem, VfoStepItem, CallsignItem, TransmitLimitItem,
+                                       DnMicGainItem, DnDeviationItem};
 static const MenuItem development_menu[] = {DiagnosticsItem,  FmWeakFilterItem, FmAfDacGainItem,
                                             FmCtcssLevelItem, LnaPolarityItem,  CodecStatsItem,
                                             RxPathItem,       RxGainItem,       RxSquelchItem,
@@ -103,13 +104,16 @@ bool menu_available(unsigned item, Mode mode) {
     }
 #endif
     const auto &caps = backend_capabilities();
+    if (item == DnMicGainItem || item == DnDeviationItem) {
+        return caps.fusion_dn;
+    }
     if (item == BacklightItem && !ui_backend_has_backlight()) {
         return false;
     }
     if (item == QuickControlsItem && !caps.gain && mode != Mode::Fm) {
         return false;
     }
-    if (mode == Mode::M17 && (item == BandwidthItem || item == SquelchItem || item == RxToneItem ||
+    if (mode != Mode::Fm && (item == BandwidthItem || item == SquelchItem || item == RxToneItem ||
                               item == TxToneItem)) {
         return false;
     }
@@ -120,7 +124,7 @@ bool menu_available(unsigned item, Mode mode) {
 bool menu_inline(unsigned item) {
     return (item >= FusionTxDgidItem && item <= FusionPolarityItem) ||
            item == FusionSourceItem || (item >= ModemDelayItem && item <= ModemLevelItem) ||
-           item == LnaPolarityItem ||
+           item == LnaPolarityItem || item == DnMicGainItem || item == DnDeviationItem ||
            item == FmCtcssLevelItem || item == FmWeakFilterItem ||
            item == FmAfDacGainItem || item == ModeItem || item == BandwidthItem ||
            item == PowerItem || item == RxToneItem || item == TxToneItem
@@ -133,18 +137,24 @@ bool menu_inline(unsigned item) {
 void menu_label(unsigned item, const RadioState &state, uint32_t step, char (&value)[28]) {
     const auto &config = state.config;
     switch (item) {
+    case DnMicGainItem:
+        snprintf(value, sizeof(value), "DN mic gain: %u%%", state.config.fusion_audio.mic_gain);
+        break;
+    case DnDeviationItem:
+        snprintf(value, sizeof(value), "DN deviation: %u%%", state.config.fusion_audio.level);
+        break;
     case FusionItem:
         strcpy(value, "Fusion DN test");
         break;
     case FusionEnabledItem:
-        snprintf(value, sizeof(value), "Fusion: %s", state.fusion_enabled ? "on" : "off");
+        snprintf(value, sizeof(value), "Test override: %s", state.fusion_enabled ? "on" : "off");
         break;
     case FusionSourceItem:
         snprintf(value, sizeof(value), "TX source: %s",
                  state.fusion_settings.source == FusionSource::Tone ? "Tone" : "Mic");
         break;
     case FusionCallsignItem:
-        snprintf(value, sizeof(value), "Callsign: %.10s", state.fusion_settings.callsign);
+        snprintf(value, sizeof(value), "Callsign: %.10s", state.config.callsign);
         break;
     case FusionTxDgidItem:
         snprintf(value, sizeof(value), "TX DG-ID: %02u", state.fusion_settings.tx_dgid);
@@ -158,9 +168,10 @@ void menu_label(unsigned item, const RadioState &state, uint32_t step, char (&va
         break;
     case FusionRxAudioItem:
         snprintf(value, sizeof(value), "RX audio: %s",
-                 !state.fusion_settings.rx_audio ? "off"
+                 state.fusion_enabled && !state.fusion_settings.rx_audio ? "off"
                  : state.fusion_status.rx_audio_timing_muted ? "timing mute"
-                 : state.fusion_enabled && !state.fusion_status.codec_decode_available ? "no codec"
+                 : (state.fusion_enabled || state.config.mode == Mode::FusionDn) &&
+                       !state.fusion_status.codec_decode_available ? "no codec"
                  : "on");
         break;
     case FusionLevelItem:
@@ -179,7 +190,7 @@ void menu_label(unsigned item, const RadioState &state, uint32_t step, char (&va
             break;
         }
         snprintf(value, sizeof(value), "Status: %s",
-                 !state.fusion_enabled ? "Off"
+                 !state.fusion_enabled && config.mode != Mode::FusionDn ? "Off"
                  : state.fusion_status.error ? "Error"
                  : state.phase == RadioPhase::Transmitting ? "TX"
                  : state.fusion_status.rx_active ? "RX frame" : "Searching");
@@ -201,7 +212,8 @@ void menu_label(unsigned item, const RadioState &state, uint32_t step, char (&va
         snprintf(value, sizeof(value), "Fixed triples: %u", state.fusion_status.corrected_triplets);
         break;
     case FusionCodecItem:
-        if (state.fusion_enabled && !state.fusion_status.codec_encode_available &&
+        if ((state.fusion_enabled || state.config.mode == Mode::FusionDn) &&
+            !state.fusion_status.codec_encode_available &&
             !state.fusion_status.codec_decode_available) {
             strcpy(value, "Codec: unavailable");
             break;
@@ -311,7 +323,8 @@ void menu_label(unsigned item, const RadioState &state, uint32_t step, char (&va
         snprintf(value, sizeof(value), "FM AF DAC: %u", state.fm_rx_controls.af_dac_gain);
         break;
     case ModeItem:
-        snprintf(value, sizeof(value), "Mode: %s", config.mode == Mode::Fm ? "FM" : "M17");
+        snprintf(value, sizeof(value), "Mode: %s",
+                 config.mode == Mode::FusionDn ? "Fusion DN" : mode_label(config.mode));
         break;
     case BandwidthItem:
         snprintf(value, sizeof(value), "BW: %s",
@@ -408,7 +421,7 @@ void UiModel::menu_page(UiListPage &page) const {
                             : "Choose an action");
     if (menu_group_ == 4) {
         strcpy(page.detail, selected_ == FusionSourceItem ? "Mic live / tone reference 5 s"
-            : selected_ == FusionCallsignItem ? "Temporary test callsign"
+            : selected_ == FusionCallsignItem ? "Global callsign / Radio menu"
             : selected_ == FusionLevelItem ? "RF amplitude / not speech gain"
             : selected_ == FusionMicGainItem ? "Codec input / 100% = original"
             : selected_ == FusionRxAudioItem ? "Off keeps frame decoding"

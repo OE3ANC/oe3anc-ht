@@ -18,7 +18,18 @@ struct RadioCapabilities {
     bool registers;
     bool fm_monitor;
     bool dcs; // Both polarities, independent RX/TX.
+    bool fusion_dn = false;
 };
+
+// Used by channel/VFO editors to skip modes absent on a target.
+inline Mode next_mode(Mode mode, int direction, const RadioCapabilities &caps) {
+    unsigned next = static_cast<unsigned>(mode);
+    do {
+        next = (next + 3 + direction) % 3;
+    } while ((next == static_cast<unsigned>(Mode::M17) && !caps.m17) ||
+             (next == static_cast<unsigned>(Mode::FusionDn) && !caps.fusion_dn));
+    return static_cast<Mode>(next);
+}
 
 struct BackendStatus {
     bool rx_active = false;

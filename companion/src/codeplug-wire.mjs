@@ -144,7 +144,7 @@ function readTone(r) {
 }
 
 function writeOperating(w, op) {
-    w.u8(op.mode === 'm17');
+    w.u8(['fm', 'm17', 'dn'].indexOf(op.mode));
     w.u8(op.bandwidth === 'wide');
     w.u8(op.squelch);
     w.u8(op.tx_inhibit);
@@ -161,10 +161,13 @@ function writeOperating(w, op) {
     w.u8(0);
     w.string(destination?.callsign ?? '', 10);
     w.u16(0);
+    w.u8(op.fusion?.tx_dgid ?? 0);
+    w.u8(op.fusion?.rx_dgid_check ?? false);
+    w.u8(op.fusion?.rx_dgid ?? 0);
 }
 
 function readOperating(r) {
-    const mode = r.enum(['fm', 'm17']);
+    const mode = r.enum(['fm', 'm17', 'dn']);
     const bandwidth = r.enum(['narrow', 'wide']);
     const squelch = r.u8();
     const tx_inhibit = r.bool();
@@ -179,6 +182,13 @@ function readOperating(r) {
     r.zero(1);
     const callsign = r.string(10);
     r.zero(2);
+    const fusion = { tx_dgid: r.u8(), rx_dgid_check: r.bool(), rx_dgid: r.u8() };
+    if (mode !== 'dn' && (fusion.tx_dgid || fusion.rx_dgid_check || fusion.rx_dgid)) {
+        reject('inactive Fusion data');
+    }
+    if (mode !== 'm17' && (kind !== 'broadcast' || can || rx_can_check || callsign)) {
+        reject('inactive M17 data');
+    }
     if (kind === 'broadcast' && callsign) {
         reject('broadcast destination has a callsign');
     }
@@ -192,6 +202,10 @@ function readOperating(r) {
         if (rx_tone.kind !== 'none' || tx_tone.kind !== 'none') {
             reject('inactive FM data');
         }
+        if (mode === 'dn') {
+            op.fusion = fusion;
+            return op;
+        }
         op.m17 = {
             destination: kind === 'station' ? { kind, callsign } : { kind },
             can,
@@ -204,7 +218,7 @@ function readOperating(r) {
 function record(kind, payload) {
     const w = new Writer(16 + payload.length);
     w.append(Uint8Array.of(72, 84, 68, 66));
-    w.u8(kind === 1 ? 4 : 1);
+    w.u8(kind === 1 ? 5 : kind === 2 ? 2 : 1);
     w.u8(kind);
     w.u16(w.bytes.length);
     // Transfer records use generation 1; the radio assigns the stored generation.
@@ -223,7 +237,7 @@ function record(kind, payload) {
 export function encodeCodeplug(document) {
     const plug = JSON.parse(canonical(validate(document)));
     const records = [];
-    const m = new Writer(86 + 4 * (plug.channels.length + plug.banks.length));
+    const m = new Writer(91 + 4 * (plug.channels.length + plug.banks.length));
     m.u32(plug.allocation.channel_id_high_water);
     m.u32(plug.allocation.bank_id_high_water);
     m.u16(plug.channels.length);
@@ -251,9 +265,11 @@ export function encodeCodeplug(document) {
     m.u8(g.fm_ctcss_level);
     m.u8(g.lna_inverted);
     m.u8(ui.startup_animation);
+    m.u8(g.fusion_audio.level);
+    m.u8(g.fusion_audio.mic_gain);
     records.push(record(1, m.bytes));
     for (const channel of plug.channels) {
-        const w = new Writer(71);
+        const w = new Writer(74);
         w.u32(channel.id);
         w.u16(channel.number);
         w.string(channel.name, 25);
@@ -292,11 +308,11 @@ export function decodeCodeplug(bytes) {
             reject('invalid magic');
         }
         h.at = 4;
-        if (h.u8() !== (kind === 1 ? 4 : 1) || h.u8() !== kind) {
+        if (h.u8() !== (kind === 1 ? 5 : kind === 2 ? 2 : 1) || h.u8() !== kind) {
             reject('unknown record version/kind');
         }
         const size = h.u16();
-        if (size < 16 || size > 1190 || h.u32() !== 1) {
+        if (size < 16 || size > 1195 || h.u32() !== 1) {
             reject('invalid record length/generation');
         }
         const checksum = h.u32();
@@ -343,6 +359,7 @@ export function decodeCodeplug(bytes) {
     const fm_ctcss_level = m.u8();
     const lna_inverted = m.bool();
     const startup_animation = m.bool();
+    const fusion_audio = { level: m.u8(), mic_gain: m.u8() };
     m.done();
     for (const expected of channelIds) {
         const r = next(2);
@@ -380,6 +397,7 @@ export function decodeCodeplug(bytes) {
         schema_version: SCHEMA_VERSION,
         allocation,
         global: {
+            fusion_audio,
             local_callsign,
             gain,
             transmit_limit_s,

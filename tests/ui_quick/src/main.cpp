@@ -26,7 +26,7 @@ static bool enable_gain;
 extern "C" const RadioCapabilities &__real__ZN2ht20backend_capabilitiesEv();
 
 extern "C" const RadioCapabilities &__wrap__ZN2ht20backend_capabilitiesEv() {
-    static RadioCapabilities capabilities;
+    static RadioCapabilities capabilities{};
     capabilities = __real__ZN2ht20backend_capabilitiesEv();
     capabilities.gain = enable_gain;
     return capabilities;

@@ -95,7 +95,7 @@ void UiModel::refresh_list() {
             item.id = channel.id;
             memcpy(item.name, channel.name, sizeof(item.name));
             snprintf(item.prefix, sizeof(item.prefix), "%03u", channel.number);
-            strcpy(item.suffix, channel.configuration.mode == Mode::Fm ? "FM" : "M17");
+            strcpy(item.suffix, mode_label(channel.configuration.mode));
         }
     }
     // If ownership changed between copied reads, retain the prior page and

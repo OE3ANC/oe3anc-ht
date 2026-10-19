@@ -140,7 +140,8 @@ function operatingEditor(parent, original) {
     parent.append(common);
     const mode = field(common, 'Mode', original.mode, [
         ['fm', 'FM'],
-        ['m17', 'M17']
+        ['m17', 'M17'],
+        ['dn', 'Fusion DN']
     ]);
     const rx = field(common, 'RX frequency (MHz)', formatFrequency(original.rx_frequency_hz));
     const tx = field(common, 'TX frequency (MHz)', formatFrequency(original.tx_frequency_hz));
@@ -175,6 +176,18 @@ function operatingEditor(parent, original) {
             const rxTone = toneEditor(branch, 'RX tone', original.fm?.rx_tone ?? { kind: 'none' });
             const txTone = toneEditor(branch, 'TX tone', original.fm?.tx_tone ?? { kind: 'none' });
             getSpecific = () => ({ fm: { rx_tone: rxTone(), tx_tone: txTone() } });
+        } else if (mode.value === 'dn') {
+            const settings = original.fusion ?? { tx_dgid: 0, rx_dgid_check: false, rx_dgid: 0 };
+            const txDgid = field(branch, 'TX DG-ID', settings.tx_dgid, null, { min: '0', max: '99' });
+            const rxCheck = field(branch, 'Filter RX DG-ID', settings.rx_dgid_check);
+            const rxDgid = field(branch, 'RX DG-ID', settings.rx_dgid, null, { min: '0', max: '99' });
+            getSpecific = () => ({
+                fusion: {
+                    tx_dgid: number(txDgid, 'TX DG-ID'),
+                    rx_dgid_check: rxCheck.checked,
+                    rx_dgid: number(rxDgid, 'RX DG-ID')
+                }
+            });
         } else {
             const settings = original.m17 ?? {
                 destination: { kind: 'broadcast' },
@@ -459,6 +472,8 @@ export class CpsEditor {
         add('Gain (current radios require 0)', 'gain', null, { min: '0', max: '15' });
         add('Invert LNA GPIOs', 'lna_inverted');
         add('FM CTCSS level', 'fm_ctcss_level', null, { min: '0', max: '127' });
+        add('Fusion DN TX deviation', 'fusion_audio.level', null, { min: '1', max: '100' });
+        add('Fusion DN microphone gain (%)', 'fusion_audio.mic_gain', null, { min: '1', max: '100' });
         add('TX time limit', 'transmit_limit_s', [
             [0, 'Off'],
             [60, '60 seconds'],

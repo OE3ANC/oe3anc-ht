@@ -246,7 +246,7 @@ ZTEST(channels, test_corruption_truncation_generation_and_output_preservation) {
     bytes[4] = 3;
     checksum();
     zassert_equal(decode_channel(bytes, written, 7, out), -ENOTSUP);
-    bytes[4] = 1;
+    bytes[4] = 2;
     bytes[50] = 2; // Operating TX inhibit must be a canonical boolean.
     checksum();
     zassert_equal(decode_channel(bytes, written, 7, out), -EBADMSG);
@@ -347,11 +347,11 @@ ZTEST(channels, test_vfo_step_wire_defaults_and_validation) {
         plug.global.vfo_step_hz = step;
         zassert_ok(make_manifest(plug, manifest));
         zassert_ok(encode_manifest(manifest, 1, bytes, sizeof(bytes), written));
-        zassert_equal(bytes[4], 4);
+        zassert_equal(bytes[4], 5);
         zassert_ok(decode_manifest(bytes, written, 1, manifest));
         zassert_equal(manifest.global.vfo_step_hz, step);
     }
-    sys_put_le32(0, bytes + written - 7);
+    sys_put_le32(0, bytes + written - 9);
     checksum();
     const auto previous = manifest.global.vfo_step_hz;
     zassert_equal(decode_manifest(bytes, written, 1, manifest), -EBADMSG);
@@ -366,12 +366,13 @@ ZTEST(channels, test_ctcss_level_manifest_versions_and_validation) {
     zassert_ok(encode_manifest(manifest, 1, bytes, sizeof(bytes), written));
     zassert_ok(decode_manifest(bytes, written, 1, manifest));
     zassert_equal(manifest.global.fm_ctcss_level, 127);
-    bytes[written - 3] = 128;
+    bytes[written - 5] = 128;
     checksum();
     zassert_equal(decode_manifest(bytes, written, 1, manifest), -EBADMSG);
     zassert_equal(manifest.global.fm_ctcss_level, 127);
     // Public v1 ended after VFO step. Loading must preserve it and default the new field.
-    written -= 3;
+    memmove(bytes + 95, bytes + 98, written - 98);
+    written -= 8;
     bytes[4] = 1;
     sys_put_le16(written, bytes + 6);
     checksum();
@@ -388,11 +389,12 @@ ZTEST(channels, test_lna_polarity_manifest_and_v2_default) {
     zassert_ok(encode_manifest(manifest, 1, bytes, sizeof(bytes), written));
     zassert_ok(decode_manifest(bytes, written, 1, manifest));
     zassert_true(manifest.global.lna_inverted);
-    bytes[written - 2] = 2;
+    bytes[written - 4] = 2;
     checksum();
     zassert_equal(decode_manifest(bytes, written, 1, manifest), -EBADMSG);
     zassert_true(manifest.global.lna_inverted);
-    written -= 2;
+    memmove(bytes + 95, bytes + 98, written - 98);
+    written -= 7;
     bytes[4] = 2;
     sys_put_le16(written, bytes + 6);
     checksum();
@@ -406,15 +408,87 @@ ZTEST(channels, test_startup_switch_roundtrip_and_public_storage_defaults) {
     zassert_ok(encode_manifest(manifest, 1, bytes, sizeof(bytes), written));
     zassert_ok(decode_manifest(bytes, written, 1, manifest));
     zassert_false(manifest.global.ui.startup_animation);
-    bytes[written - 1] = 2;
+    bytes[written - 3] = 2;
     checksum();
     zassert_equal(decode_manifest(bytes, written, 1, manifest), -EBADMSG);
-    --written;
+    memmove(bytes + 95, bytes + 98, written - 98);
+    written -= 6;
     bytes[4] = 3;
     sys_put_le16(written, bytes + 6);
     checksum();
     zassert_ok(decode_manifest(bytes, written, 1, manifest));
     zassert_true(manifest.global.ui.startup_animation);
+}
+
+ZTEST(channels, test_fusion_settings_roundtrip_and_inactive_validation) {
+    Channel c = channel();
+    c.id = 1;
+    c.configuration.mode = Mode::FusionDn;
+    c.configuration.rx_tone = {};
+    c.configuration.tx_tone = {};
+    c.configuration.fusion = {99, true, 42};
+    Channel out;
+    zassert_ok(encode_channel(c, 7, bytes, sizeof(bytes), written));
+    zassert_equal(bytes[4], 2);
+    zassert_ok(decode_channel(bytes, written, 7, out));
+    zassert_equal(out.configuration.mode, Mode::FusionDn);
+    zassert_equal(out.configuration.fusion.tx_dgid, 99);
+    zassert_equal(out.configuration.fusion.rx_dgid, 42);
+    zassert_true(out.configuration.fusion.rx_dgid_check);
+    c.configuration.mode = Mode::Fm;
+    zassert_equal(validate_channel(c), -EINVAL);
+    c.configuration.mode = Mode::FusionDn;
+    c.configuration.fusion.rx_dgid = 100;
+    zassert_equal(validate_channel(c), -EINVAL);
+    plug.global.fusion_audio = {75, 25};
+    zassert_ok(make_manifest(plug, manifest));
+    zassert_ok(encode_manifest(manifest, 1, bytes, sizeof(bytes), written));
+    zassert_ok(decode_manifest(bytes, written, 1, manifest));
+    zassert_equal(manifest.global.fusion_audio.level, 75);
+    zassert_equal(manifest.global.fusion_audio.mic_gain, 25);
+    plug.global.fusion_audio.mic_gain = 0;
+    zassert_equal(validate_global(plug.global), -EINVAL);
+}
+
+ZTEST(channels, test_prefusion_records_preserve_fields_and_default_audio) {
+    Channel c = channel();
+    c.id = 1;
+    c.configuration.mode = Mode::M17;
+    c.configuration.rx_tone = {};
+    c.configuration.tx_tone = {};
+    c.configuration.m17.can = 12;
+    c.configuration.m17.rx_can_check = true;
+    Channel out;
+    zassert_ok(encode_channel(c, 7, bytes, sizeof(bytes), written));
+    written -= 3; // Public channel v1 ends before the new DG-ID fields.
+    bytes[4] = 1;
+    sys_put_le16(written, bytes + 6);
+    checksum();
+    zassert_ok(decode_channel(bytes, written, 7, out));
+    zassert_equal(out.configuration.mode, Mode::M17);
+    zassert_equal(out.configuration.m17.can, 12);
+    zassert_true(out.configuration.m17.rx_can_check);
+    zassert_equal(out.configuration.fusion.tx_dgid, 0);
+    zassert_false(out.configuration.fusion.rx_dgid_check);
+    plug.global.fm_ctcss_level = 92;
+    plug.global.lna_inverted = true;
+    plug.global.ui.startup_animation = false;
+    plug.global.fusion_audio = {80, 40};
+    plug.vfo = c.configuration;
+    zassert_ok(make_manifest(plug, manifest));
+    zassert_ok(encode_manifest(manifest, 1, bytes, sizeof(bytes), written));
+    memmove(bytes + 95, bytes + 98, written - 98);
+    written -= 5; // Public manifest v4 has neither DG-ID nor audio fields.
+    bytes[4] = 4;
+    sys_put_le16(written, bytes + 6);
+    checksum();
+    zassert_ok(decode_manifest(bytes, written, 1, manifest));
+    zassert_equal(manifest.vfo.m17.can, 12);
+    zassert_equal(manifest.global.fm_ctcss_level, 92);
+    zassert_true(manifest.global.lna_inverted);
+    zassert_false(manifest.global.ui.startup_animation);
+    zassert_equal(manifest.global.fusion_audio.level, 50);
+    zassert_equal(manifest.global.fusion_audio.mic_gain, 25);
 }
 
 ZTEST_SUITE(channels, nullptr, nullptr, before, nullptr, nullptr);

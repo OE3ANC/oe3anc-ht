@@ -17,10 +17,16 @@
 
 namespace ht {
 static constexpr RadioCapabilities capabilities{
-    {{136000000, 174000000}, {400000000, 480000000}}, 5000, true, true, false, true, true, true};
+    {{136000000, 174000000}, {400000000, 480000000}}, 5000, true, true, false, true, true, true,
+    IS_ENABLED(CONFIG_HT_FUSION_PROTOCOL)};
 static RadioConfig configuration;
 static bool fusion_enabled;
 static FusionSettings fusion_settings;
+static FusionSettings development_fusion_settings;
+
+static bool using_fusion() {
+    return fusion_enabled || configuration.mode == Mode::FusionDn;
+}
 static uint32_t fusion_epoch;
 
 static FmSquelch squelch;
@@ -44,7 +50,7 @@ int backend_fusion(bool enabled, const FusionSettings &settings) {
         return -EINVAL;
     }
     fusion_enabled = enabled;
-    fusion_settings = settings;
+    development_fusion_settings = settings;
     fusion_epoch = radio_fusion_epoch();
     return 0;
 }
@@ -150,10 +156,13 @@ int backend_configure(const RadioConfig &config, const FmRxControls &controls) {
     if (peripheral_error) {
         return peripheral_error;
     }
+    fusion_settings = fusion_enabled ? development_fusion_settings : fusion_settings_for(config);
+    memset(fusion_settings.callsign, 0, sizeof(fusion_settings.callsign));
+    memcpy(fusion_settings.callsign, config.callsign, sizeof(config.callsign));
     const bk4819_config radio{
         config.rx_frequency_hz, config.tx_frequency_hz, config.tx_inhibit,
         driver_tone(config.rx_tone), driver_tone(config.tx_tone),
-        config.bandwidth == Bandwidth::Wide, config.mode == Mode::M17 || fusion_enabled,
+        config.bandwidth == Bandwidth::Wide, config.mode != Mode::Fm || fusion_enabled,
         controls.weak_filter, config.fm_ctcss_level, config.lna_inverted, controls.af_dac_gain};
     error = bk4819_configure(&radio);
     configured = error == 0;
@@ -186,7 +195,7 @@ int backend_receive() {
         }
     }
 #endif
-    if (!error && (configuration.mode == Mode::M17 || fusion_enabled)) {
+    if (!error && (configuration.mode != Mode::Fm || fusion_enabled)) {
         AudioRoutes routes;
         routes.input_rate[1] = 24000;
         routes.output[0] = AudioSource::Buffer;
@@ -196,7 +205,7 @@ int backend_receive() {
         if (!error)
             error = bk4819_af(true); // Baseband stays open while searching for digital sync.
         if (!error)
-            error = fusion_enabled ? fusion_receive(session, fusion_settings)
+            error = using_fusion() ? fusion_receive(session, fusion_settings)
                                    : m17_receive(session, configuration.callsign, configuration.m17);
         if (!error)
             error = health();
@@ -283,9 +292,9 @@ int backend_transmit(int64_t &started_ms) {
         if (packet) {
             routes.output[1] = AudioSource::Buffer;
             routes.output_rate[1] = 48000;
-        } else if (configuration.mode == Mode::M17 || fusion_enabled) {
+        } else if (configuration.mode != Mode::Fm || fusion_enabled) {
             routes.input_rate[0] =
-                fusion_enabled && fusion_settings.source == FusionSource::Tone ? 0 : 8000;
+                using_fusion() && fusion_settings.source == FusionSource::Tone ? 0 : 8000;
             routes.output[1] = AudioSource::Buffer;
             routes.output_rate[1] = 48000;
         } else {
@@ -296,8 +305,8 @@ int backend_transmit(int64_t &started_ms) {
         packet_session = session;
         if (!error && !requested())
             error = -ECANCELED;
-        if (!error && (configuration.mode == Mode::M17 || fusion_enabled)) {
-            error = fusion_enabled
+        if (!error && (configuration.mode != Mode::Fm || fusion_enabled)) {
+            error = using_fusion()
                         ? fusion_prepare_transmit(session, fusion_settings)
                         : m17_prepare_transmit(session, configuration.callsign, configuration.m17);
         }
@@ -323,8 +332,8 @@ int backend_transmit(int64_t &started_ms) {
     if (!error && !requested()) {
         error = -ECANCELED;
     }
-    if (!error && (configuration.mode == Mode::M17 || fusion_enabled)) {
-        error = fusion_enabled ? fusion_begin_transmit() : m17_begin_transmit();
+    if (!error && (configuration.mode != Mode::Fm || fusion_enabled)) {
+        error = using_fusion() ? fusion_begin_transmit() : m17_begin_transmit();
     }
 #ifdef CONFIG_HT_MODEM
     if (!error && packet) {
@@ -349,10 +358,10 @@ int backend_monitor(bool enabled) {
 }
 
 int backend_finish_transmit(int64_t limit_deadline_ms, bool remote) {
-    if (!transmitting || (configuration.mode != Mode::M17 && !fusion_enabled)) {
+    if (!transmitting || (configuration.mode == Mode::Fm && !fusion_enabled)) {
         return 0;
     }
-    int error = fusion_enabled ? fusion_finish_transmit() : m17_finish_transmit();
+    int error = using_fusion() ? fusion_finish_transmit() : m17_finish_transmit();
     const int64_t deadline = k_uptime_get() + 1500;
     while (!error) {
         error = health();
@@ -373,11 +382,11 @@ int backend_finish_transmit(int64_t limit_deadline_ms, bool remote) {
         }
         const auto state = m17_status();
         const auto fusion = fusion_status();
-        if (fusion_enabled ? fusion.phase == FusionPhase::Finished
+        if (using_fusion() ? fusion.phase == FusionPhase::Finished
                            : state.phase == M17Phase::Finished) {
             return 0;
         }
-        if (fusion_enabled ? fusion.phase != FusionPhase::Transmitting
+        if (using_fusion() ? fusion.phase != FusionPhase::Transmitting
                            : state.phase != M17Phase::Transmitting) {
             error = -EPIPE;
             break;
@@ -424,7 +433,7 @@ static int receive_audio(bool enabled) {
 BackendStatus backend_status() {
     BackendStatus status;
     status.error = health();
-    if (fusion_enabled) {
+    if (using_fusion()) {
         status.fusion_status = fusion_status();
     }
     if (chime) {
@@ -445,12 +454,12 @@ BackendStatus backend_status() {
             if (configuration.mode == Mode::M17) {
                 status.m17_quality = digital.quality;
             }
-            const bool open = fusion_enabled ? status.fusion_status.rx_active
+            const bool open = using_fusion() ? status.fusion_status.rx_active
                               : configuration.mode == Mode::M17
                                   ? digital.rx_active
                                   : modem_enabled() ? packet_squelch.update(status.rssi_dbm, false)
                                   : (squelch.update(status.rssi_dbm, tone) || monitor);
-            if (fusion_enabled || configuration.mode == Mode::M17 || modem_enabled()) {
+            if (using_fusion() || configuration.mode == Mode::M17 || modem_enabled()) {
                 if (open != digital_activity) {
                     status.error = c62_receive_led(open);
                     if (!status.error)

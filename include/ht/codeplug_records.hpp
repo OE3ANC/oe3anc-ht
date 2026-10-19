@@ -4,18 +4,19 @@
 #include <ht/codeplug.hpp>
 
 namespace ht {
-// Manifest writes version 4; v1/v2 loads default LNA inversion to false,
-// and v1 loads default CTCSS level 74.
-// Channel/bank records and JSON schema use version 1. Integers are little-endian;
-// no struct layout or padding is serialized. Generation zero is not committed.
+// Write manifest v5/channel v2/bank v1. Older public records remain readable:
+// Fusion fields default to zero/filter off and audio to level 50/mic gain 25.
+// Pre-v4 startup animation defaults true, pre-v3 LNA false, pre-v2 CTCSS 74.
+// JSON schema remains v1. Integers are little-endian; no native struct padding
+// is serialized. Generation zero is not committed.
 constexpr size_t codeplug_envelope_size = 16;
-constexpr size_t operating_wire_size = 40;
+constexpr size_t operating_wire_size = 43;
 constexpr size_t channel_record_size =
     codeplug_envelope_size + 4 + 2 + radio_name_size + operating_wire_size;
 constexpr size_t bank_record_max =
     codeplug_envelope_size + 4 + radio_name_size + 2 + 4 * channel_capacity;
 constexpr size_t manifest_record_max =
-    codeplug_envelope_size + 86 + 4 * (channel_capacity + bank_capacity);
+    codeplug_envelope_size + 91 + 4 * (channel_capacity + bank_capacity);
 constexpr size_t codeplug_record_max = manifest_record_max;
 static_assert(bank_record_max <= codeplug_record_max, "Record scratch must hold a full bank");
 static_assert(codeplug_record_max <= 4064, "C62 pinned NVS sector payload limit");

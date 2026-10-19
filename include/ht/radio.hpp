@@ -10,7 +10,10 @@
 #include <stdint.h>
 
 namespace ht {
-enum class Mode : uint8_t { Fm, M17 };
+enum class Mode : uint8_t { Fm, M17, FusionDn };
+inline const char *mode_label(Mode mode) {
+    return mode == Mode::Fm ? "FM" : mode == Mode::M17 ? "M17" : "DN";
+}
 enum class Bandwidth : uint8_t { Narrow, Wide };
 enum class RadioPhase : uint8_t { Starting, Receiving, Transmitting, Diagnostics, Fault, Inactive };
 
@@ -34,7 +37,23 @@ struct RadioConfig {
     Tone tx_tone;
     char callsign[10] = {}; // Local station, independent of m17 destination.
     M17Settings m17;
+    FusionChannelSettings fusion;
+    FusionAudioSettings fusion_audio;
 };
+
+inline FusionSettings fusion_settings_for(const RadioConfig &config) {
+    FusionSettings result;
+    for (unsigned i = 0; i < sizeof(config.callsign); ++i) {
+        result.callsign[i] = config.callsign[i];
+    }
+    result.callsign[sizeof(config.callsign)] = 0;
+    result.tx_dgid = config.fusion.tx_dgid;
+    result.rx_dgid_check = config.fusion.rx_dgid_check;
+    result.rx_dgid = config.fusion.rx_dgid;
+    result.level = config.fusion_audio.level;
+    result.mic_gain = config.fusion_audio.mic_gain;
+    return result;
+}
 
 // Read-only BK4819 RX observations, grouped into eight-register status pages.
 // Never read interrupt/FIFO registers here: status must not consume events.
@@ -117,6 +136,7 @@ enum class CommandKind : uint8_t {
     ReceiveOverride, // Temporary listening mode; never written to settings.
     Modem,          // Volatile KISS enable/settings; guarded by lifecycle and cancel epoch.
     Fusion,         // Volatile Development DN test.
+    FusionAudio,    // Saved global DN microphone gain and modulation amplitude.
     FmRxControls     // Temporary RX-only fields; guarded by lifecycle/revision/selection.
 };
 

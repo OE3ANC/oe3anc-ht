@@ -77,17 +77,25 @@ int selection_valid(const Codeplug &p, const Selection &s) {
 
 int validate_operating(const OperatingConfig &c) {
     if (!frequency(c.rx_frequency_hz) || !frequency(c.tx_frequency_hz) || !c.power_mw ||
-        c.power_mw > 5000 || c.squelch > 15 || (c.mode != Mode::Fm && c.mode != Mode::M17) ||
+        c.power_mw > 5000 || c.squelch > 15 ||
+        (c.mode != Mode::Fm && c.mode != Mode::M17 && c.mode != Mode::FusionDn) ||
         (c.bandwidth != Bandwidth::Narrow && c.bandwidth != Bandwidth::Wide) ||
-        !valid_tone(c.rx_tone) || !valid_tone(c.tx_tone) || !valid_m17_settings(c.m17)) {
+        !valid_tone(c.rx_tone) || !valid_tone(c.tx_tone) || !valid_m17_settings(c.m17) ||
+        !valid_fusion_channel_settings(c.fusion)) {
         return -EINVAL;
     }
-    if (c.mode == Mode::Fm) {
-        return c.m17.destination != Destination::Broadcast || c.m17.can || c.m17.rx_can_check
-                   ? -EINVAL
-                   : 0;
+    if (c.mode != Mode::M17 && (c.m17.destination != Destination::Broadcast || c.m17.can ||
+                               c.m17.rx_can_check || c.m17.callsign[0])) {
+        return -EINVAL;
     }
-    return c.rx_tone.kind != ToneKind::None || c.tx_tone.kind != ToneKind::None ? -EINVAL : 0;
+    if (c.mode != Mode::FusionDn &&
+        (c.fusion.tx_dgid || c.fusion.rx_dgid_check || c.fusion.rx_dgid)) {
+        return -EINVAL;
+    }
+    return c.mode != Mode::Fm &&
+                   (c.rx_tone.kind != ToneKind::None || c.tx_tone.kind != ToneKind::None)
+               ? -EINVAL
+               : 0;
 }
 
 bool bank_contains(const Bank &bank, uint32_t channel_id) {
@@ -116,7 +124,7 @@ bool valid_vfo_step(uint32_t hz) {
 
 int validate_global(const GlobalSettings &g) {
     return (g.local_callsign[0] && !valid_callsign(g.local_callsign)) || g.gain > 15 ||
-                   g.fm_ctcss_level > 127 ||
+                   g.fm_ctcss_level > 127 || !valid_fusion_audio_settings(g.fusion_audio) ||
                    (!valid_transmit_limit(g.transmit_limit_s) || !valid_vfo_step(g.vfo_step_hz))
                ? -EINVAL
                : validate_ui_preferences(g.ui);

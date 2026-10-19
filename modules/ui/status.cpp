@@ -136,7 +136,7 @@ void UiModel::status(UiStatus &view) const {
         snprintf(view.title, sizeof(view.title), "RADIO / 1 OF %u", 5U);
         snprintf(view.detail, sizeof(view.detail), "%s / %s / %s",
                  state_.selection.operating == Operating::Memory ? "Memory" : "VFO",
-                 config.mode == Mode::Fm ? "FM" : "M17",
+                 mode_label(config.mode),
                  state_.phase == RadioPhase::Transmitting ? "TX" : "RX");
         snprintf(view.rows[0], 32, "RX %u.%06u MHz", config.rx_frequency_hz / 1000000,
                  config.rx_frequency_hz % 1000000);
@@ -158,13 +158,19 @@ void UiModel::status(UiStatus &view) const {
     case 1:
         snprintf(view.title, sizeof(view.title), "MODE / 2 OF %u", 5U);
         snprintf(view.detail, sizeof(view.detail), "%s / limit %s",
-                 config.mode == Mode::Fm ? "FM" : "M17",
+                 mode_label(config.mode),
                  config.transmit_limit_s ? "enabled" : "off");
         if (config.mode == Mode::Fm) {
             snprintf(view.rows[0], 32, "%s / SQL %u",
                      config.bandwidth == Bandwidth::Wide ? "25 kHz" : "12.5 kHz", config.squelch);
             tone(view.rows[1], "RX", config.rx_tone);
             tone(view.rows[2], "TX", config.tx_tone);
+        } else if (config.mode == Mode::FusionDn) {
+            snprintf(view.rows[0], 32, "TX DG-ID %02u / RX %02u", config.fusion.tx_dgid,
+                     config.fusion.rx_dgid);
+            snprintf(view.rows[1], 32, "RX filter %s / Mic %u%%",
+                     config.fusion.rx_dgid_check ? "DG-ID" : "All", config.fusion_audio.mic_gain);
+            snprintf(view.rows[2], 32, "Local %s", config.callsign[0] ? config.callsign : "unset");
         } else {
             snprintf(view.rows[0], 32, "Destination %s",
                      config.m17.destination == Destination::Broadcast ? "ALL"
@@ -185,7 +191,9 @@ void UiModel::status(UiStatus &view) const {
         snprintf(view.rows[0], 32, "RSSI %d dBm / relative", state_.rssi_dbm);
         snprintf(view.rows[1], 32, "RX %s", state_.rx_active ? "active" : "idle");
         snprintf(view.rows[2], 32, "From %s",
-                 config.mode == Mode::M17 && state_.rx_active && state_.received_callsign[0]
+                 config.mode == Mode::FusionDn && state_.rx_active && state_.fusion_status.callsign[0]
+                     ? state_.fusion_status.callsign
+                     : config.mode == Mode::M17 && state_.rx_active && state_.received_callsign[0]
                      ? state_.received_callsign
                      : "-");
         snprintf(view.rows[3], 32, "Monitor %s", state_.monitor_active ? "held" : "off");

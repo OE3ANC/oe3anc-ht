@@ -1290,6 +1290,9 @@ static RadioCommand fusion_enable_command(const RadioState &state) {
 }
 
 ZTEST(c62_radio, test_fusion_reference_routes_release_and_stop) {
+    RadioConfig config;
+    strcpy(config.callsign, "OE3ANC");
+    configure(config);
     zassert_ok(controller.execute(fusion_enable_command(controller.state())));
     zassert_equal(fusion_status().phase, FusionPhase::Receiving);
     zassert_true(speaker);
@@ -1320,7 +1323,9 @@ static void fusion_stop_during_preparation(void *, void *, void *) {
 
 ZTEST(c62_radio, test_fusion_cancel_or_release_during_preparation_never_keys) {
     for (unsigned stop = 0; stop < 2; ++stop) {
-        zassert_ok(radio_start({}));
+        RadioConfig config;
+        strcpy(config.callsign, "OE3ANC");
+        zassert_ok(radio_start(config));
         zassert_ok(radio_submit(fusion_enable_command(radio_snapshot())));
         radio_service();
         zassert_true(radio_snapshot().fusion_enabled);
@@ -1344,6 +1349,9 @@ ZTEST(c62_radio, test_fusion_cancel_or_release_during_preparation_never_keys) {
 }
 
 ZTEST(c62_radio, test_fusion_missing_codec_never_keys_voice) {
+    RadioConfig config;
+    strcpy(config.callsign, "OE3ANC");
+    configure(config);
     if (IS_ENABLED(CONFIG_HT_AMBE_CODEC_BUILTIN)) {
         ztest_test_skip();
         return;
@@ -1358,4 +1366,34 @@ ZTEST(c62_radio, test_fusion_missing_codec_never_keys_voice) {
     zassert_equal(controller.state().ptt_error, -ENOTSUP);
     zassert_ok(controller.state().fault);
     set_ptt(false);
+}
+
+ZTEST(c62_radio, test_normal_dn_voice_ptt_and_missing_callsign) {
+    RadioConfig config;
+    config.mode = Mode::FusionDn;
+    config.rx_frequency_hz = 438500000;
+    config.tx_frequency_hz = 430900000;
+    configure(config);
+    zassert_equal(fusion_status().phase, FusionPhase::Receiving);
+    set_ptt(true);
+    zassert_false(atomic_get(&pa_keyed));
+    zassert_equal(controller.state().ptt_error, -EADDRNOTAVAIL);
+    set_ptt(false);
+    strcpy(config.callsign, "OE3ANC");
+    configure(config);
+    set_ptt(true);
+    if (IS_ENABLED(CONFIG_HT_AMBE_CODEC_BUILTIN)) {
+        zassert_true(atomic_get(&pa_keyed));
+        zassert_equal(controller.state().phase, RadioPhase::Transmitting);
+        zassert_equal(fusion_status().phase, FusionPhase::Transmitting);
+        zassert_false(controller.state().fusion_enabled);
+    } else {
+        zassert_false(atomic_get(&pa_keyed));
+        zassert_equal(controller.state().ptt_error, -ENOTSUP);
+        zassert_ok(controller.state().fault);
+    }
+    set_ptt(false);
+    zassert_false(atomic_get(&pa_keyed));
+    zassert_equal(controller.state().phase, RadioPhase::Receiving);
+    zassert_equal(fusion_status().phase, FusionPhase::Receiving);
 }

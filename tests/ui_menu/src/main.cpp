@@ -219,7 +219,8 @@ static void find(const char *name) {
                                 strstr(name, "Codec") || strstr(name, "BK4819") || strstr(name, "Fusion")
                             ? "Development"
                         : strstr(name, "TX limit") || strstr(name, "callsign") ||
-                                strstr(name, "VFO step") || strstr(name, "VFO / Memory")
+                                strstr(name, "VFO step") || strstr(name, "VFO / Memory") ||
+                                strstr(name, "DN mic") || strstr(name, "DN deviation")
                             ? "Radio"
                             : nullptr;
     for (unsigned pass = 0; pass < (group ? 2U : 1U); ++pass) {
@@ -888,7 +889,7 @@ ZTEST(ui_menu, test_fusion_defaults_edit_cancel_and_ptt_exit) {
     UiListPage page;
     model.menu_page(page);
     zassert_equal(strcmp(page.title, "FUSION DN TEST"), 0);
-    zassert_equal(strcmp(initial.fusion_settings.callsign, "N0CALL"), 0);
+    zassert_equal(strcmp(initial.fusion_settings.callsign, "OE3ANC"), 0);
     zassert_false(initial.fusion_settings.rx_dgid_check);
     key(UiKey::Down); // Source draft is cancelled without changing the radio.
     key(UiKey::Enter);
@@ -898,15 +899,7 @@ ZTEST(ui_menu, test_fusion_defaults_edit_cancel_and_ptt_exit) {
     adjust(1);
     tick();
     zassert_equal(radio_snapshot().fusion_settings.source, FusionSource::Tone);
-    key(UiKey::Down); // Independent temporary callsign.
-    key(UiKey::Enter);
-    zassert_equal(model.screen(), UiScreen::Callsign);
-    for (unsigned i = 0; i < 6; ++i) {
-        key(UiKey::Erase);
-    }
-    for (const char *p = "OE3ANC"; *p; ++p) {
-        model.input({UiKey::Character, *p});
-    }
+    key(UiKey::Down); // Development uses the read-only global callsign.
     key(UiKey::Enter);
     tick();
     zassert_equal(model.screen(), UiScreen::Menu);
@@ -1127,4 +1120,41 @@ ZTEST(ui_menu, test_fusion_missing_codec_explanation) {
         key(UiKey::Down);
     }
     zassert_true(found);
+}
+
+ZTEST(ui_menu, test_dn_vfo_dgid_and_global_audio_controls) {
+    load(false, Mode::FusionDn);
+    UiHome home;
+    model.home(home);
+    zassert_equal(strcmp(home.mode, "DN"), 0);
+    zassert_not_null(strstr(home.settings, "DG00"));
+    key(UiKey::Monitor);
+    key(UiKey::Enter);
+    key(UiKey::Right);
+    key(UiKey::Right);
+    char lines[8][32];
+    model.lines(lines);
+    zassert_not_null(strstr(lines[2], "TX DG-ID"));
+    adjust(1);
+    key(UiKey::Down);
+    adjust(1);
+    key(UiKey::Down);
+    adjust(1);
+    key(UiKey::Right);
+    key(UiKey::Enter);
+    tick();
+    zassert_equal(model.screen(), UiScreen::Home);
+    zassert_equal(radio_snapshot().config.fusion.tx_dgid, 1);
+    zassert_true(radio_snapshot().config.fusion.rx_dgid_check);
+    zassert_equal(radio_snapshot().config.fusion.rx_dgid, 1);
+    find("DN mic gain");
+    adjust(1);
+    tick();
+    zassert_equal(radio_snapshot().config.fusion_audio.mic_gain, 26);
+    zassert_equal(radio_snapshot().fusion_settings.mic_gain, 26);
+    find("DN deviation");
+    adjust(-1);
+    tick();
+    zassert_equal(radio_snapshot().config.fusion_audio.level, 49);
+    render("dn-audio-controls");
 }

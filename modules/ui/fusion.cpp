@@ -117,11 +117,8 @@ bool UiModel::fusion_input(const UiInput &input, bool blocked, bool external_pen
         if (selected_ == FusionEnabledItem) {
             submit_fusion(true);
         } else if (selected_ == FusionCallsignItem) {
-            error_ = text_editor_.begin(TextKind::Callsign, field_fusion_.callsign);
-            if (!error_) {
-                text_ptt_sequence_ = fusion_ptt_sequence_;
-                screen_ = UiScreen::Callsign;
-            }
+            // The shared Radio callsign editor owns the station identity.
+            return true;
         } else {
             field_editing_ = true;
         }

@@ -1,99 +1,68 @@
-# Fusion DN simplex bench test
+# Fusion DN operation and bench checks
 
-This branch adds a volatile **Development → Fusion DN test** mode. The first
-independent peer is the Yaesu FT-5D. Automated framing, codec and simulated radio
-checks do not establish over-the-air interoperability or target CPU throughput.
-DMR work is shelved. Repeater operation, VW and WIRES-X are outside this test.
+Fusion DN is a normal channel/VFO mode with software AMBE voice. The user has
+confirmed simplex RX/TX audio with a Yaesu FT-5D. Split frequencies are supported;
+physical repeater operation and calibrated deviation still need bench testing.
+VW, WIRES-X and DMR are outside this implementation.
 
-Use the matching firmware and companion packages from the local Fusion handoff.
-Follow the normal backup/update procedure in the README; preserve the paired DSP
-image. The existing codeplug format and stored FM/M17 channel modes are unchanged.
+Use the matching firmware and companion packages. Back up the codeplug before
+updating. Existing FM/M17 records load with DN defaults; once saved, the new
+record versions require this firmware or newer. Restore the backup when reverting
+to older firmware. Preserve the paired DSP image during normal updates.
 
-## Set up
+## Normal operation
 
-1. Select a simplex channel on the C62, with identical RX/TX frequencies and the
-   intended test power. Select the same frequency on the FT-5D and force **DN**
-   rather than analog or wide voice. Start with DG-ID 00 on the FT-5D.
-2. Open **Development → Fusion DN test**. Set the temporary callsign (default
-   N0CALL), TX DG-ID 00 and RX filter All. This callsign does not replace the
-   normal FM/M17 identity; the menu editor accepts up to nine characters.
-3. Keep RX audio on initially. Select **Fusion: on**. This starts continuous
-   discriminator reception and decoding; normal FM squelch does not gate samples.
-   The RX LED indicates accepted decoded-frame activity, not analog carrier.
-   Fusion is off at startup and leaving this submenu stops it.
+1. Set the global callsign in **Radio** (or companion global settings). As with
+   M17, an empty callsign permits reception but blocks transmission.
+2. In VFO Settings or the channel editor, select **Fusion DN**. Set RX/TX
+   frequencies, power and TX inhibit as for FM/M17. Start with simplex and force
+   DN on the FT-5D. Home shows **DN**.
+3. Set channel **TX DG-ID** (default 00), **RX filter** (default All), and **RX
+   DG-ID** (default 00). The companion exposes the same fields.
+4. **Radio → DN mic gain** defaults to 25%; **DN deviation** defaults to 50%.
+   These are saved global controls. Mic gain scales speech before encoding;
+   deviation scales modulation amplitude, not speech volume or calibrated RF
+   deviation. Normal operation uses microphone, RX audio on and inverted TX.
+5. Hold physical PTT to speak and release to stop. The normal transmit time limit
+   applies. The RX LED indicates accepted decoded frames, not analog carrier;
+   FM squelch does not gate digital samples.
 
-## First pass: receive
+Check both directions with the FT-5D, then verify DG-ID filtering and split
+frequencies with an appropriate repeater. Current uplink FICH uses direct MR=0,
+matching the pinned DroidStar transmitter; decoding does not reject repeater
+MR flags. This framing inspection does not prove repeater interoperability.
 
-Transmit a short DN voice message from the FT-5D. Note whether the C62 shows
-its callsign/DG-ID, increasing Frames, and intelligible speaker audio. Record
-Bad/CRC counts, Fixed triples, Codec error, Decode max and Codec overruns.
+## Development controls
 
-If audio fails, turn RX audio off and repeat. Metadata decoding remains active,
-which separates modulation/framing results from the experimental voice codec.
-The frame counter includes valid frames rejected by the optional DG-ID filter;
-activity, source and speaker playback only follow accepted frames. CRC counters
-refer to data, and Fixed triples to corrected voice repetition triplets; neither
-is a measured voice BER. Unsupported AMBE signalling frames are muted.
+**Development → Fusion DN test** remains a temporary override. It starts with
+current channel/global values. Its callsign row displays the global callsign
+and is read-only. Enable **Test override** to apply temporary Tone/Mic, RX audio,
+DG-ID, polarity, gain and deviation controls. Back stops the override and returns
+to the selected normal mode/settings; a held PTT must be released before another
+transmission. Overrides are not saved. Power-off and fault shutdown remain
+independent of the menu.
 
-## Second pass: transmit reference, then live voice
+Tone sends a preencoded 200 Hz harmonic-rich voice reference for up to five
+seconds. Microphone TX in the development override is limited to 60 seconds.
+Normal DN does not have that additional development limit.
 
-1. Choose **TX source: Tone** and hold physical PTT. The C62 sends a 200 ms
-   preamble, header, up to five seconds of preencoded 200 Hz harmonic-rich
-   voiced audio, and terminator.
-   Report whether the FT-5D shows DN/callsign and produces a steady low buzz. This
-   reference uses the corrected encoder offline. Independent mbelib decoding
-   verifies stable voiced output and no clipping; FT-5D verification is pending.
-2. Choose **TX source: Mic**, hold PTT and speak. **Mic gain** scales the speech
-   samples before encoding, after DC removal. Start at the new 25% default
-   (about -12 dB); 100% reproduces the previous input level. This is a test
-   setting, not a calibrated microphone level. It does not affect Tone. Release to stop. Report FT-5D
-   decoding/audio, Encode max, Codec error and Codec overruns. Each codec block
-   represents 20 ms. An encoder taking longer than this ends live TX; slow RX
-   decoding mutes audio while keeping frame decoding. The RX audio row then says
-   **timing mute**; toggle Fusion off/on to restart. **Speaker drops** counts
-   queue backpressure separately and never changes codec timing maxima or the
-   codec-overrun count. Decoder synthesis now uses its lowest unvoiced quality
-   setting to reduce CPU work; verify Decode max is below 20,000 us on the C62.
-   Microphone TX is bounded to 60 seconds even when the ordinary transmit limit is disabled.
-3. If the peer detects nothing, save an SDR IQ capture before changing settings.
-   **TX deviation** (previously TX level) controls C4FM modulation amplitude,
-   not speech volume or calibrated RF deviation. Lowering it too far can stop
-   the peer decoding entirely. Keep the previously working setting while
-   comparing microphone gain. Default 50%
-   is amplitude 10000; polarity is adjustable. RX detects either polarity.
+The diagnostic counters also show normal DN activity without enabling the
+override. Record Frames, Bad/CRC, Fixed triples, Codec error, Encode/Decode max,
+Codec overruns and Speaker drops when testing. The frame counter includes valid
+frames rejected by the DG-ID filter; activity, source and audio follow accepted
+frames. CRC counts refer to data; fixed triples are voice repetition corrections,
+not voice BER. Unsupported AMBE signalling frames are muted.
 
-Physical PTT uses the existing 300 ms shared-pin qualification. Release requests
-a bounded terminator/drain; Back exits through an independent cancellation path,
-including while TX or a queued enable is pending. A held PTT after exit must be
-released before normal voice TX can start. Power-off and faults also stop RF.
-The companion provides ordinary menu keys and diagnostics, without remote PTT or
-audio streaming. Settings are temporary and need reapplying after restart.
-
-## Report
-
-For each direction, record the build identity, frequency/power, source and DG-ID,
-peer display, whether audio is silent/noisy/intelligible, and the diagnostic
-counters and maximum codec times. FT-5D results and C62 timing remain pending
-until this physical test is performed.
-
-## Current audio follow-up
-
-The F4 hardware test received audio briefly, then latched timing mute at
-24,506 us with one codec overrun and no speaker drops. Both Tone and Mic were
-reported distorted on the FT-5D. The next candidate removes software 64-bit
-divisions from quality-1 unvoiced synthesis with bit-identical output. Host
-timing improves; C62 timing must be measured again. The 20 ms guard remains.
-
-The harmonic reference is deliberately buzzy rather than a pure sine. Compare
-the FT-5D output with the independently decoded reference WAV supplied beside
-the next packages. If the radio adds substantial distortion to that reference,
-record the FT-5D speaker output for comparison. A separate mic gain control
-does not explain or fix distortion of the preencoded Tone source.
+Each codec block represents 20 ms. Slow encoding stops live TX; slow decoding
+mutes audio while metadata continues. A timing mute is separate from speaker
+queue drops. Restart reception to clear a timing mute. If a peer stops decoding,
+record SDR IQ before changing deviation. The companion has menu controls and
+codeplug editing, without browser audio streaming.
 
 ## Optional codec build
 
-The default build still includes the working codec. A build configured with
-`CONFIG_HT_AMBE_CODEC_BUILTIN=n` supports metadata RX and preencoded Tone, but
-shows **Codec: unavailable** and rejects microphone PTT without a transport
-fault. This is preparation for a future binary codec installation workflow;
-there is no additional codec file to select or flash yet.
+The default build includes the working codec through its versioned interface.
+`CONFIG_HT_AMBE_CODEC_BUILTIN=n` retains metadata RX and development Tone, but
+shows **Codec: unavailable** and blocks microphone PTT before RF without a
+transport fault. A separate user-installed codec binary is future work; there
+is no additional codec file to flash yet.

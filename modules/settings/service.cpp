@@ -69,8 +69,10 @@ static OperatingConfig operating(const RadioConfig &config) {
     if (config.mode == Mode::Fm) {
         result.rx_tone = config.rx_tone;
         result.tx_tone = config.tx_tone;
-    } else {
+    } else if (config.mode == Mode::M17) {
         result.m17 = config.m17;
+    } else if (config.mode == Mode::FusionDn) {
+        result.fusion = config.fusion;
     }
     return result;
 }
@@ -89,6 +91,8 @@ static int radio_config(const OperatingConfig &op, const GlobalSettings &global,
     result.rx_tone = op.rx_tone;
     result.tx_tone = op.tx_tone;
     result.m17 = op.m17;
+    result.fusion = op.fusion;
+    result.fusion_audio = global.fusion_audio;
     result.gain = global.gain;
     result.transmit_limit_s = global.transmit_limit_s;
     result.fm_ctcss_level = global.fm_ctcss_level;
@@ -102,6 +106,7 @@ static int radio_config(const OperatingConfig &op, const GlobalSettings &global,
 }
 
 static void update_global(const RadioConfig &config) {
+    database.global.fusion_audio = config.fusion_audio;
     database.global.gain = config.gain;
     database.global.transmit_limit_s = config.transmit_limit_s;
     database.global.fm_ctcss_level = config.fm_ctcss_level;
@@ -111,7 +116,9 @@ static void update_global(const RadioConfig &config) {
 }
 
 static bool same_config(const RadioConfig &a, const RadioConfig &b) {
-    return a.lna_inverted == b.lna_inverted && a.fm_ctcss_level == b.fm_ctcss_level &&
+    return a.fusion_audio.level == b.fusion_audio.level &&
+           a.fusion_audio.mic_gain == b.fusion_audio.mic_gain &&
+           a.lna_inverted == b.lna_inverted && a.fm_ctcss_level == b.fm_ctcss_level &&
            same_operating(a, b) && a.gain == b.gain &&
            a.transmit_limit_s == b.transmit_limit_s && !strcmp(a.callsign, b.callsign);
 }
@@ -512,6 +519,8 @@ void settings_service(const RadioState &state, int64_t now_ms) {
         const bool changed =
             !same_selection(state.selection, database.selection) ||
             (state.selection.operating == Operating::Vfo && !same_operating(state.config, vfo)) ||
+            state.config.fusion_audio.level != observed.fusion_audio.level ||
+            state.config.fusion_audio.mic_gain != observed.fusion_audio.mic_gain ||
             state.config.fm_ctcss_level != observed.fm_ctcss_level ||
             state.config.lna_inverted != observed.lna_inverted ||
             state.config.gain != observed.gain ||

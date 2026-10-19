@@ -121,7 +121,19 @@ assert.deepEqual(editor.readEditor().document.vfo.fm.rx_tone, {
 });
 assert.equal(canonical(editor.document), baseline);
 console.log('Actual CPS handlers preserve mode/tone controls, including invalid raw drafts');
+field('Mode').change('dn');
+field('TX DG-ID').value = '99';
+field('Filter RX DG-ID').checked = true;
+field('RX DG-ID').value = '42';
+field('Mode').change('fm');
+field('Mode').change('dn');
+assert.deepEqual(validate(editor.readEditor().document).vfo.fusion, { tx_dgid: 99, rx_dgid_check: true, rx_dgid: 42 });
+field('TX DG-ID').value = '100';
+assert.throws(() => validate(editor.readEditor().document), /tx_dgid/);
 editor.switchPanel('global');
+assert.equal(field('Fusion DN microphone gain (%)').value, '25');
+field('Fusion DN TX deviation').value = '75';
+assert.equal(validate(editor.readEditor().document).global.fusion_audio.level, 75);
 assert.deepEqual(field('Theme').children.map(option => option.value), THEMES);
 for (const theme of THEMES) {
     field('Theme').value = theme;

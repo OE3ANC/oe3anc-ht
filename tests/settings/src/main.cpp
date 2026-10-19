@@ -320,6 +320,28 @@ ZTEST(settings, test_ctcss_level_is_global_debounced_and_persisted) {
     }
 }
 
+ZTEST(settings, test_fusion_audio_is_global_debounced_and_persisted) {
+    RadioConfig config;
+    zassert_ok(codeplug_save(plug, generation));
+    restart(config);
+    zassert_false(settings_status().pending);
+    const FusionAudioSettings values[] = {{75, 25}, {50, 40}, {50, 25}};
+    for (size_t i = 0; i < ARRAY_SIZE(values); ++i) {
+        config.fusion_audio = values[i];
+        configure(config, i * 20000);
+        zassert_true(settings_status().pending);
+        settings_service(radio_snapshot(), i * 20000 + 9999);
+        zassert_true(settings_status().pending);
+        settings_service(radio_snapshot(), i * 20000 + 10000);
+        restart(config);
+        zassert_equal(config.fusion_audio.level, values[i].level);
+        zassert_equal(config.fusion_audio.mic_gain, values[i].mic_gain);
+        zassert_ok(codeplug_load(loaded, generation));
+        zassert_equal(loaded.global.fusion_audio.level, values[i].level);
+        zassert_equal(loaded.global.fusion_audio.mic_gain, values[i].mic_gain);
+    }
+}
+
 ZTEST(settings, test_transmit_limit_is_global_debounced_and_persisted) {
     RadioConfig config;
     const uint16_t limits[] = {0, 60, 120, 180};

@@ -115,9 +115,12 @@ void put_operating(Writer &w, const OperatingConfig &c) {
     w.u8(0);
     w.string(c.m17.callsign, sizeof(c.m17.callsign));
     w.u16(0);
+    w.u8(c.fusion.tx_dgid);
+    w.u8(c.fusion.rx_dgid_check);
+    w.u8(c.fusion.rx_dgid);
 }
 
-OperatingConfig get_operating(Reader &r) {
+OperatingConfig get_operating(Reader &r, bool fusion) {
     OperatingConfig c;
     c.mode = static_cast<Mode>(r.u8());
     c.bandwidth = static_cast<Bandwidth>(r.u8());
@@ -135,6 +138,13 @@ OperatingConfig get_operating(Reader &r) {
     r.string(c.m17.callsign, sizeof(c.m17.callsign));
     r.zero();
     r.zero();
+    if (fusion) {
+        c.fusion.tx_dgid = r.u8();
+        c.fusion.rx_dgid_check = r.boolean();
+        c.fusion.rx_dgid = r.u8();
+    } else if (c.mode == Mode::FusionDn) {
+        r.valid = false;
+    }
     return c;
 }
 
@@ -236,7 +246,7 @@ int begin(uint8_t *b, size_t capacity, size_t n, Kind kind, uint32_t generation)
         return -ENOSPC;
     }
     memcpy(b, "HTDB", 4);
-    b[4] = kind == Kind::Manifest ? 4 : version;
+    b[4] = kind == Kind::Manifest ? 5 : kind == Kind::Channel ? 2 : version;
     b[5] = static_cast<uint8_t>(kind);
     sys_put_le16(n, b + 6);
     sys_put_le32(generation, b + 8);
@@ -252,7 +262,8 @@ int check(const uint8_t *b, size_t n, Kind kind, uint32_t generation) {
         sys_get_le16(b + 6) != n || checksum(b, n) != sys_get_le32(b + 12)) {
         return -EBADMSG;
     }
-    if (b[4] != version && !(kind == Kind::Manifest && (b[4] >= 2 && b[4] <= 4))) {
+    if (b[4] != version && !(kind == Kind::Manifest && (b[4] >= 2 && b[4] <= 5)) &&
+        !(kind == Kind::Channel && b[4] == 2)) {
         return -ENOTSUP;
     }
     return b[5] != static_cast<uint8_t>(kind) || sys_get_le32(b + 8) != generation ? -EBADMSG : 0;
@@ -293,7 +304,7 @@ int encode_manifest(const CodeplugManifest &m, uint32_t generation, uint8_t *b, 
     if (validation) {
         return validation;
     }
-    const size_t n = codeplug_envelope_size + 86 + 4 * (m.channel_count + m.bank_count);
+    const size_t n = codeplug_envelope_size + 91 + 4 * (m.channel_count + m.bank_count);
     const int error = begin(b, capacity, n, Kind::Manifest, generation);
     if (error) {
         return error;
@@ -316,6 +327,8 @@ int encode_manifest(const CodeplugManifest &m, uint32_t generation, uint8_t *b, 
     w.u8(m.global.fm_ctcss_level);
     w.u8(m.global.lna_inverted);
     w.u8(m.global.ui.startup_animation);
+    w.u8(m.global.fusion_audio.level);
+    w.u8(m.global.fusion_audio.mic_gain);
     finish(b, n, written);
     return 0;
 }
@@ -336,7 +349,7 @@ int decode_manifest(const uint8_t *b, size_t n, uint32_t generation, CodeplugMan
     }
     m.global = get_global(r);
     m.selection = get_selection(r);
-    m.vfo = get_operating(r);
+    m.vfo = get_operating(r, b[4] >= 5);
     for (size_t i = 0; i < m.channel_count; ++i) {
         m.channel_ids[i] = r.u32();
     }
@@ -352,6 +365,10 @@ int decode_manifest(const uint8_t *b, size_t n, uint32_t generation, CodeplugMan
     }
     if (b[4] >= 4) {
         m.global.ui.startup_animation = r.boolean();
+    }
+    if (b[4] >= 5) {
+        m.global.fusion_audio.level = r.u8();
+        m.global.fusion_audio.mic_gain = r.u8();
     }
     if (!r.done() || manifest_valid(m)) {
         return -EBADMSG;
@@ -389,7 +406,7 @@ int decode_channel(const uint8_t *b, size_t n, uint32_t generation, Channel &out
     c.id = r.u32();
     c.number = r.u16();
     r.string(c.name, sizeof(c.name));
-    c.configuration = get_operating(r);
+    c.configuration = get_operating(r, b[4] >= 2);
     if (!r.done() || validate_channel(c)) {
         return -EBADMSG;
     }

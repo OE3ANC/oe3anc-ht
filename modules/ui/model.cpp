@@ -292,7 +292,9 @@ bool UiModel::editor_dirty() const {
                !same_tone(a.rx_tone, b.rx_tone) || !same_tone(a.tx_tone, b.tx_tone) ||
                a.m17.destination != b.m17.destination || a.m17.can != b.m17.can ||
                a.m17.rx_can_check != b.m17.rx_can_check || strcmp(a.m17.callsign, b.m17.callsign) ||
-               edit_bank_ != original_bank_;
+               a.fusion.tx_dgid != b.fusion.tx_dgid ||
+               a.fusion.rx_dgid_check != b.fusion.rx_dgid_check ||
+               a.fusion.rx_dgid != b.fusion.rx_dgid || edit_bank_ != original_bank_;
     }
     if (screen_ == UiScreen::Appearance) {
         return (appearance_draft_.theme != preference_original_.theme ||
@@ -426,6 +428,21 @@ void UiModel::menu(int direction) {
         command.selection = state_.selection;
         submit(command);
         return;
+    case DnMicGainItem:
+    case DnDeviationItem: {
+        auto &value = selected_ == DnMicGainItem ? config.fusion_audio.mic_gain
+                                                : config.fusion_audio.level;
+        if (int(value) + direction < 1 || int(value) + direction > 100) {
+            return;
+        }
+        value += direction;
+        command.kind = CommandKind::FusionAudio;
+        command.expected_generation = state_.generation;
+        command.expected_revision = state_.configuration_revision;
+        command.selection = state_.selection;
+        submit(command);
+        return;
+    }
     case FmCtcssLevelItem: {
         const int next = int(config.fm_ctcss_level) + direction;
         if (next < 0 || next > 127) {
@@ -458,11 +475,7 @@ void UiModel::menu(int direction) {
         return;
     }
     case ModeItem:
-        if (!backend_capabilities().m17) {
-            error_ = -ENOTSUP;
-            return;
-        }
-        config.mode = config.mode == Mode::Fm ? Mode::M17 : Mode::Fm;
+        config.mode = next_mode(config.mode, direction, backend_capabilities());
         break;
     case BandwidthItem:
         config.bandwidth =
@@ -999,6 +1012,12 @@ void UiModel::input(const UiInput &input, bool external_pending) {
                         int(modem_field_) + delta <= maximum) {
                         modem_field_ += delta;
                     }
+                } else if (selected_ == DnMicGainItem || selected_ == DnDeviationItem) {
+                    auto &value = selected_ == DnMicGainItem ? field_config_.fusion_audio.mic_gain
+                                                            : field_config_.fusion_audio.level;
+                    if (int(value) + delta >= 1 && int(value) + delta <= 100) {
+                        value += delta;
+                    }
                 } else if (selected_ == LnaPolarityItem) {
                     field_config_.lna_inverted = !field_config_.lna_inverted;
                 } else {
@@ -1014,7 +1033,9 @@ void UiModel::input(const UiInput &input, bool external_pending) {
                 }
             } else if (input.key == UiKey::Enter) {
                 RadioCommand command;
-                command.kind = selected_ == LnaPolarityItem    ? CommandKind::LnaPolarity
+                command.kind = selected_ == DnMicGainItem || selected_ == DnDeviationItem
+                                   ? CommandKind::FusionAudio
+                               : selected_ == LnaPolarityItem    ? CommandKind::LnaPolarity
                                : selected_ == FmCtcssLevelItem ? CommandKind::FmCtcssLevel
                                                                : CommandKind::FmRxControls;
 #ifdef CONFIG_HT_MODEM
@@ -1112,7 +1133,7 @@ void UiModel::lines(char (&text)[8][32]) const {
     }
     const auto &config = state_.config;
     if (screen_ == UiScreen::Home) {
-        snprintf(text[0], 32, "OE3ANC HT | %s", config.mode == Mode::Fm ? "FM" : "M17");
+        snprintf(text[0], 32, "OE3ANC HT | %s", mode_label(config.mode));
         const uint32_t frequency = state_.phase == RadioPhase::Transmitting
                                        ? config.tx_frequency_hz
                                        : config.rx_frequency_hz;
@@ -1134,11 +1155,11 @@ void UiModel::lines(char (&text)[8][32]) const {
             Channel channel;
             if (!settings_channel(state_.selection.channel_id, channel)) {
                 snprintf(text[0], 32, "MEM %03u | %s", channel.number,
-                         config.mode == Mode::Fm ? "FM" : "M17");
+                         mode_label(config.mode));
                 snprintf(text[4], 32, "%s", channel.name);
             }
         } else {
-            snprintf(text[0], 32, "VFO | %s", config.mode == Mode::Fm ? "FM" : "M17");
+            snprintf(text[0], 32, "VFO | %s", mode_label(config.mode));
         }
         strcpy(text[7], "OK Menu | PTT2 Quick");
 #else
