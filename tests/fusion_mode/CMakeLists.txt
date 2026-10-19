@@ -7,4 +7,5 @@ target_sources(app PRIVATE src/main.cpp)
 # Native tests inject timing/backpressure at the existing public boundaries.
 zephyr_ld_options(
   -Wl,--wrap=_ZN2ht6fusion5Codec6decodeEPKhPs
+  -Wl,--wrap=_ZN2ht6fusion5Codec6encodeEPKsPh
   -Wl,--wrap=_ZN2ht11audio_writeENS_12AudioSessionENS_11AudioOutputEPKsmj)

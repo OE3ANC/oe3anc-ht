@@ -23,7 +23,7 @@ static const MenuItem modem_menu[] = {ModemEnabledItem, ModemStatusItem, ModemDe
 
 static const MenuItem fusion_menu[] = {
     FusionEnabledItem, FusionSourceItem, FusionCallsignItem, FusionTxDgidItem,
-    FusionRxFilterItem, FusionRxDgidItem, FusionRxAudioItem, FusionLevelItem,
+    FusionRxFilterItem, FusionRxDgidItem, FusionRxAudioItem, FusionLevelItem, FusionMicGainItem,
     FusionPolarityItem, FusionStatusItem, FusionPeerItem, FusionFramesItem,
     FusionErrorsItem, FusionTripletsItem, FusionCodecItem, FusionEncodeItem,
     FusionDecodeItem, FusionSpeakerDropsItem, FusionOverrunsItem};
@@ -162,7 +162,10 @@ void menu_label(unsigned item, const RadioState &state, uint32_t step, char (&va
                  : state.fusion_status.rx_audio_timing_muted ? "timing mute" : "on");
         break;
     case FusionLevelItem:
-        snprintf(value, sizeof(value), "TX level: %u%%", state.fusion_settings.level);
+        snprintf(value, sizeof(value), "TX deviation: %u%%", state.fusion_settings.level);
+        break;
+    case FusionMicGainItem:
+        snprintf(value, sizeof(value), "Mic gain: %u%%", state.fusion_settings.mic_gain);
         break;
     case FusionPolarityItem:
         snprintf(value, sizeof(value), "TX polarity: %s",
@@ -399,7 +402,8 @@ void UiModel::menu_page(UiListPage &page) const {
     if (menu_group_ == 4) {
         strcpy(page.detail, selected_ == FusionSourceItem ? "Mic live / tone reference 5 s"
             : selected_ == FusionCallsignItem ? "Temporary test callsign"
-            : selected_ == FusionLevelItem ? "Relative level / verify with SDR"
+            : selected_ == FusionLevelItem ? "RF amplitude / not speech gain"
+            : selected_ == FusionMicGainItem ? "Codec input / 100% = original"
             : selected_ == FusionRxAudioItem ? "Off keeps frame decoding"
             : state_.fusion_enabled ? "Hold PTT to TX / BACK exits" : "Simplex / FT-5D bench test");
     }

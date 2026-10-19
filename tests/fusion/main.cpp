@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include <ht/fusion.hpp>
+#include "ambe.h"
 #include <ht/fusion_codec.hpp>
 #include <ht/fusion_modem.hpp>
 #include <cassert>
@@ -267,6 +268,39 @@ static void codec_predictor() {
     puts("PASS independent raw49 gain predictor: voiced level, silence, voice resumption");
 }
 
+static void codec_synthesis_equivalence() {
+    uint32_t hash = 2166136261u;
+    for (int quality = 1; quality <= 64; ++quality) {
+        ambe_parms cur, prev, enhanced;
+        ambe_init_parms(&cur, &prev, &enhanced);
+        uint32_t rng = 1;
+        for (int frame = 0; frame < 8; ++frame) {
+            ambe_pitch_from_b0(frame * 15, 7, &cur.f0, &cur.L);
+            cur.Ml_exp = 24;
+            for (int harmonic = 1; harmonic <= cur.L; ++harmonic) {
+                cur.Vl[harmonic] = (harmonic + frame) % 3 == 0;
+                cur.Ml[harmonic] = 100000 + harmonic * 1000;
+            }
+            int16_t pcm[160];
+            ambe_synthesize(pcm, &cur, &prev, quality, &rng);
+            for (int i = 0; i < 160; ++i) {
+                hash = (hash ^ (uint16_t)pcm[i]) * 16777619u;
+            }
+            hash = (hash ^ rng) * 16777619u;
+            for (int i = 1; i <= AMBE_MAX_HARMONICS; ++i) {
+                hash = (hash ^ cur.PHIl[i]) * 16777619u;
+                hash = (hash ^ cur.PSIl[i]) * 16777619u;
+            }
+            ambe_move_parms(&cur, &prev);
+        }
+    }
+    // Captured from the original division-based synthesis at 8c9b1c1.
+    // Covers all supported qualities, pitch/harmonic changes, both unvoiced
+    // transitions, wrapping phases, PCM output and deterministic RNG state.
+    assert(hash == 0x19f83666u);
+    puts("PASS bit-exact synthesis regression across qualities 1..64");
+}
+
 int main(int argc, char **argv) {
     assert(argc == 2);
     const auto refs = fixtures(argv[1]);
@@ -274,4 +308,5 @@ int main(int argc, char **argv) {
     modem(refs);
     codec();
     codec_predictor();
+    codec_synthesis_equivalence();
 }

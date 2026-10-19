@@ -15,6 +15,18 @@ using namespace ht;
 
 // Inject one slow decode or full speaker queue without changing production code.
 static atomic_t slow_decode, reject_speaker;
+static atomic_t capture_encode;
+static int16_t encoded_pcm[160];
+extern "C" bool __real__ZN2ht6fusion5Codec6encodeEPKsPh(
+    fusion::Codec *, const int16_t *, uint8_t *);
+extern "C" bool __wrap__ZN2ht6fusion5Codec6encodeEPKsPh(
+    fusion::Codec *codec, const int16_t *pcm, uint8_t *bits) {
+    if (atomic_get(&capture_encode) == 1) {
+        memcpy(encoded_pcm, pcm, sizeof(encoded_pcm));
+        atomic_clear(&capture_encode);
+    }
+    return __real__ZN2ht6fusion5Codec6encodeEPKsPh(codec, pcm, bits);
+}
 extern "C" bool __real__ZN2ht6fusion5Codec6decodeEPKhPs(
     fusion::Codec *, const uint8_t *, int16_t *);
 extern "C" bool __wrap__ZN2ht6fusion5Codec6decodeEPKhPs(
@@ -112,6 +124,7 @@ static void before(void *) {
     fusion_cancel();
     k_mutex_lock(&io_mutex, K_FOREVER);
     atomic_clear(&slow_decode);
+    atomic_clear(&capture_encode);
     atomic_clear(&reject_speaker);
     feed_rx = drop_capture = drop_playback = false;
     rx_samples = generated_rx;
@@ -254,6 +267,11 @@ ZTEST(fusion_mode, test_invalid_settings_cancel_and_microphone_codec) {
     settings.level = 0;
     zassert_equal(fusion_prepare_transmit(session, settings), -EINVAL);
     settings.level = 50;
+    settings.mic_gain = 0;
+    zassert_equal(fusion_prepare_transmit(session, settings), -EINVAL);
+    settings.mic_gain = 101;
+    zassert_equal(fusion_prepare_transmit(session, settings), -EINVAL);
+    settings.mic_gain = 25;
     zassert_ok(fusion_prepare_transmit(session, settings));
     audio_cancel();
     fusion_cancel();
@@ -267,6 +285,33 @@ ZTEST(fusion_mode, test_invalid_settings_cancel_and_microphone_codec) {
     wait_phase(FusionPhase::Finished);
     zassert_ok(fusion_status().codec_error);
     zassert_equal(tail_calls, 1);
+}
+
+ZTEST(fusion_mode, test_microphone_gain_scales_codec_input) {
+    int16_t original[160];
+    for (unsigned run = 0; run < 2; ++run) {
+        FusionSettings settings;
+        settings.mic_gain = run ? 25 : 100;
+        zassert_ok(fusion_prepare_transmit(route(true, true), settings));
+        atomic_set(&capture_encode, 1);
+        zassert_ok(fusion_begin_transmit());
+        for (unsigned i = 0; i < 150 && atomic_get(&capture_encode); ++i) {
+            k_sleep(K_MSEC(10));
+        }
+        zassert_equal(atomic_get(&capture_encode), 0);
+        if (!run) {
+            memcpy(original, encoded_pcm, sizeof(original));
+        } else {
+            unsigned nonzero = 0;
+            for (unsigned i = 0; i < 160; ++i) {
+                zassert_equal(encoded_pcm[i], original[i] / 4, "sample %u", i);
+                nonzero += original[i] != 0;
+            }
+            zassert_true(nonzero > 0);
+        }
+        audio_cancel();
+        fusion_cancel();
+    }
 }
 
 static void receive_voice(bool slow = false, bool drop = false) {

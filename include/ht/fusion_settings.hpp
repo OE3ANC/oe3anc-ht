@@ -11,6 +11,7 @@ struct FusionSettings {
     FusionSource source = FusionSource::Microphone;
     bool rx_audio = true;
     uint8_t level = 50;
+    uint8_t mic_gain = 25;
     bool invert = false;
 };
 inline bool valid_fusion_settings(const FusionSettings &s) {
@@ -22,6 +23,7 @@ inline bool valid_fusion_settings(const FusionSettings &s) {
         ++n;
     }
     return n && n < sizeof(s.callsign) && s.tx_dgid <= 99 && s.rx_dgid <= 99 &&
-           s.source <= FusionSource::Tone && s.level && s.level <= 100;
+           s.source <= FusionSource::Tone && s.level && s.level <= 100 &&
+           s.mic_gain && s.mic_gain <= 100;
 }
 } // namespace ht

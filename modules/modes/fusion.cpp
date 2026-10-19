@@ -206,7 +206,9 @@ static int transmit(uint32_t job, const Request &work) {
                     return error ? error : -ECANCELED;
                 }
                 for (unsigned i = 0; i < 160; ++i) {
-                    p.speech[i] = microphone_sample(p.speech[i]);
+                    // Attenuate speech independently of the C4FM symbol amplitude.
+                    p.speech[i] = static_cast<int32_t>(microphone_sample(p.speech[i])) *
+                                  work.settings.mic_gain / 100;
                 }
                 const uint32_t began = k_cycle_get_32();
                 const bool ok = p.codec.encode(p.speech, p.voice.bits[block]);

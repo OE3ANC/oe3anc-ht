@@ -58,6 +58,7 @@ enum MenuItem {
     FusionRxDgidItem,
     FusionRxAudioItem,
     FusionLevelItem,
+    FusionMicGainItem,
     FusionPolarityItem,
     FusionStatusItem,
     FusionPeerItem,

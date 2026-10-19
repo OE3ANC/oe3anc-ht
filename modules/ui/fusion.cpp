@@ -83,10 +83,12 @@ bool UiModel::fusion_input(const UiInput &input, bool blocked, bool external_pen
             auto &s = field_fusion_;
             uint8_t *number = selected_ == FusionTxDgidItem ? &s.tx_dgid
                               : selected_ == FusionRxDgidItem ? &s.rx_dgid
-                              : selected_ == FusionLevelItem ? &s.level : nullptr;
+                              : selected_ == FusionLevelItem ? &s.level
+                              : selected_ == FusionMicGainItem ? &s.mic_gain : nullptr;
             if (number) {
-                const int minimum = selected_ == FusionLevelItem ? 1 : 0;
-                const int maximum = selected_ == FusionLevelItem ? 100 : 99;
+                const bool percent = selected_ == FusionLevelItem || selected_ == FusionMicGainItem;
+                const int minimum = percent ? 1 : 0;
+                const int maximum = percent ? 100 : 99;
                 if (*number + delta >= minimum && *number + delta <= maximum) {
                     *number += delta;
                 }

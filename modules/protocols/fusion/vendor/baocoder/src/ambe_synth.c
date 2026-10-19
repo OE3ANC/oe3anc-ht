@@ -329,6 +329,9 @@ void ambe_synthesize(int16_t out[AMBE_PCM_SAMPLES], ambe_parms *cur,
         }
     }
 
+    /* At quality 1, num is exactly 2*l: use wrapping Q32 products instead
+     * of a software 64-bit division for every sample/unvoiced harmonic.
+     * Higher qualities retain the original division and rounding. */
     for (l = 1; l <= maxl; l++) {
         uint32_t cw0l = cw0 * (uint32_t)l;
         uint32_t pw0l = pw0 * (uint32_t)l;
@@ -350,7 +353,8 @@ void ambe_synthesize(int16_t out[AMBE_PCM_SAMPLES], ambe_parms *cur,
                      ambe_cos_q15((int)((pw0l * (uint32_t)n + prev->PHIl[l]) >> 17));
                 for (i = 0; i < uvquality; i++) {
                     int32_t num = l * 2 * uvquality + 2 * i - (uvquality - 1);
-                    uint32_t ph = (uint32_t)(((int64_t)cw0 * n * num) / (2 * uvquality));
+                    uint32_t ph = uvquality == 1 ? cw0l * (uint32_t)n :
+                        (uint32_t)(((int64_t)cw0 * n * num) / (2 * uvquality));
                     C3 += ambe_cos_q15((int)((ph + rphase[i]) >> 17));
                     if (c_over)
                         C3 += ((int64_t)c_gain * rng_unit_q15(rng)) >> 15;
@@ -368,7 +372,8 @@ void ambe_synthesize(int16_t out[AMBE_PCM_SAMPLES], ambe_parms *cur,
                      ambe_cos_q15((int)((cw0l * (uint32_t)(n - N) + cur->PHIl[l]) >> 17));
                 for (i = 0; i < uvquality; i++) {
                     int32_t num = l * 2 * uvquality + 2 * i - (uvquality - 1);
-                    uint32_t ph = (uint32_t)(((int64_t)pw0 * n * num) / (2 * uvquality));
+                    uint32_t ph = uvquality == 1 ? pw0l * (uint32_t)n :
+                        (uint32_t)(((int64_t)pw0 * n * num) / (2 * uvquality));
                     C3 += ambe_cos_q15((int)((ph + rphase[i]) >> 17));
                     if (p_over)
                         C3 += ((int64_t)p_gain * rng_unit_q15(rng)) >> 15;
@@ -396,7 +401,8 @@ void ambe_synthesize(int16_t out[AMBE_PCM_SAMPLES], ambe_parms *cur,
                 int64_t C3 = 0, C4 = 0;
                 for (i = 0; i < uvquality; i++) {
                     int32_t num = l * 2 * uvquality + 2 * i - (uvquality - 1);
-                    uint32_t ph = (uint32_t)(((int64_t)pw0 * n * num) / (2 * uvquality));
+                    uint32_t ph = uvquality == 1 ? pw0l * (uint32_t)n :
+                        (uint32_t)(((int64_t)pw0 * n * num) / (2 * uvquality));
                     C3 += ambe_cos_q15((int)((ph + rphase[i]) >> 17));
                     if (p_over)
                         C3 += ((int64_t)p_gain * rng_unit_q15(rng)) >> 15;
@@ -404,7 +410,8 @@ void ambe_synthesize(int16_t out[AMBE_PCM_SAMPLES], ambe_parms *cur,
                 C3 = (((C3 * UVSINE_Q15) >> 15) * qfactor_q15) >> 15;
                 for (i = 0; i < uvquality; i++) {
                     int32_t num = l * 2 * uvquality + 2 * i - (uvquality - 1);
-                    uint32_t ph = (uint32_t)(((int64_t)cw0 * n * num) / (2 * uvquality));
+                    uint32_t ph = uvquality == 1 ? cw0l * (uint32_t)n :
+                        (uint32_t)(((int64_t)cw0 * n * num) / (2 * uvquality));
                     C4 += ambe_cos_q15((int)((ph + rphase2[i]) >> 17));
                     if (c_over)
                         C4 += ((int64_t)c_gain * rng_unit_q15(rng)) >> 15;

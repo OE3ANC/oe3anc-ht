@@ -89,4 +89,10 @@ not the largest individual frame. Native object sizes are40bytes TX/732bytes RX;
 codec states are additional initialization allocations, and TX output is9600bytes.
 Do not put these buffers on a small audio callback stack. Keep audio callbacks
 limited to bounded queue/ring operations; all codec/modem processing belongs to
-the worker. No FT-5D RF, speech quality, physical timing or repeater test has run.
+the worker. FT-5D simplex framing works in initial bench tests; voice quality and C62
+decoder timing still need improvement. Repeater testing remains deferred.
+
+The local quality-1 synthesis patch replaces per-sample 64-bit division with
+exact modulo-2^32 multiplication. PCM samples, phase and RNG state are unchanged;
+a baseline regression covers qualities 1 through 64. This reduces CPU cost
+without changing the RX timing guard or the decoder's audio model.

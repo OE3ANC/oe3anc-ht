@@ -43,7 +43,10 @@ is a measured voice BER. Unsupported AMBE signalling frames are muted.
    Report whether the FT-5D shows DN/callsign and produces a steady low buzz. This
    reference uses the corrected encoder offline. Independent mbelib decoding
    verifies stable voiced output and no clipping; FT-5D verification is pending.
-2. Choose **TX source: Mic**, hold PTT and speak. Release to stop. Report FT-5D
+2. Choose **TX source: Mic**, hold PTT and speak. **Mic gain** scales the speech
+   samples before encoding, after DC removal. Start at the new 25% default
+   (about -12 dB); 100% reproduces the previous input level. This is a test
+   setting, not a calibrated microphone level. It does not affect Tone. Release to stop. Report FT-5D
    decoding/audio, Encode max, Codec error and Codec overruns. Each codec block
    represents 20 ms. An encoder taking longer than this ends live TX; slow RX
    decoding mutes audio while keeping frame decoding. The RX audio row then says
@@ -53,7 +56,10 @@ is a measured voice BER. Unsupported AMBE signalling frames are muted.
    setting to reduce CPU work; verify Decode max is below 20,000 us on the C62.
    Microphone TX is bounded to 60 seconds even when the ordinary transmit limit is disabled.
 3. If the peer detects nothing, save an SDR IQ capture before changing settings.
-   TX level is relative PCM amplitude, not calibrated RF deviation. Default 50%
+   **TX deviation** (previously TX level) controls C4FM modulation amplitude,
+   not speech volume or calibrated RF deviation. Lowering it too far can stop
+   the peer decoding entirely. Keep the previously working setting while
+   comparing microphone gain. Default 50%
    is amplitude 10000; polarity is adjustable. RX detects either polarity.
 
 Physical PTT uses the existing 300 ms shared-pin qualification. Release requests
@@ -69,3 +75,17 @@ For each direction, record the build identity, frequency/power, source and DG-ID
 peer display, whether audio is silent/noisy/intelligible, and the diagnostic
 counters and maximum codec times. FT-5D results and C62 timing remain pending
 until this physical test is performed.
+
+## Current audio follow-up
+
+The F4 hardware test received audio briefly, then latched timing mute at
+24,506 us with one codec overrun and no speaker drops. Both Tone and Mic were
+reported distorted on the FT-5D. The next candidate removes software 64-bit
+divisions from quality-1 unvoiced synthesis with bit-identical output. Host
+timing improves; C62 timing must be measured again. The 20 ms guard remains.
+
+The harmonic reference is deliberately buzzy rather than a pure sine. Compare
+the FT-5D output with the independently decoded reference WAV supplied beside
+the next packages. If the radio adds substantial distortion to that reference,
+record the FT-5D speaker output for comparison. A separate mic gain control
+does not explain or fix distortion of the preencoded Tone source.

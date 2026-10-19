@@ -937,6 +937,27 @@ ZTEST(ui_menu, test_fusion_defaults_edit_cancel_and_ptt_exit) {
     zassert_equal(radio_snapshot().config.mode, initial.config.mode);
 }
 
+ZTEST(ui_menu, test_fusion_separate_microphone_gain) {
+    find("Fusion DN test");
+    key(UiKey::Enter);
+    const auto initial = radio_snapshot().fusion_settings;
+    zassert_equal(initial.mic_gain, 25);
+    for (unsigned i = 0; i < 8; ++i) {
+        key(UiKey::Down);
+    }
+    UiListPage page;
+    model.menu_page(page);
+    zassert_not_null(strstr(page.rows[page.cursor % 4].name, "Mic gain"));
+    adjust(-1);
+    tick();
+    zassert_equal(radio_snapshot().fusion_settings.mic_gain, 24);
+    zassert_equal(radio_snapshot().fusion_settings.level, initial.level);
+    key(UiKey::Up);
+    model.menu_page(page);
+    zassert_equal(strcmp(page.detail, "RF amplitude / not speech gain"), 0);
+    zassert_not_null(strstr(page.rows[page.cursor % 4].name, "TX deviation"));
+}
+
 ZTEST(ui_menu, test_fusion_timing_mute_and_speaker_drop_diagnostics) {
     find("Fusion DN test");
     key(UiKey::Enter);
