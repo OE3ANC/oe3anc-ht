@@ -89,3 +89,11 @@ the FT-5D output with the independently decoded reference WAV supplied beside
 the next packages. If the radio adds substantial distortion to that reference,
 record the FT-5D speaker output for comparison. A separate mic gain control
 does not explain or fix distortion of the preencoded Tone source.
+
+## Optional codec build
+
+The default build still includes the working codec. A build configured with
+`CONFIG_HT_AMBE_CODEC_BUILTIN=n` supports metadata RX and preencoded Tone, but
+shows **Codec: unavailable** and rejects microphone PTT without a transport
+fault. This is preparation for a future binary codec installation workflow;
+there is no additional codec file to select or flash yet.

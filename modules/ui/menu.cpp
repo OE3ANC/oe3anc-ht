@@ -159,7 +159,9 @@ void menu_label(unsigned item, const RadioState &state, uint32_t step, char (&va
     case FusionRxAudioItem:
         snprintf(value, sizeof(value), "RX audio: %s",
                  !state.fusion_settings.rx_audio ? "off"
-                 : state.fusion_status.rx_audio_timing_muted ? "timing mute" : "on");
+                 : state.fusion_status.rx_audio_timing_muted ? "timing mute"
+                 : state.fusion_enabled && !state.fusion_status.codec_decode_available ? "no codec"
+                 : "on");
         break;
     case FusionLevelItem:
         snprintf(value, sizeof(value), "TX deviation: %u%%", state.fusion_settings.level);
@@ -199,6 +201,11 @@ void menu_label(unsigned item, const RadioState &state, uint32_t step, char (&va
         snprintf(value, sizeof(value), "Fixed triples: %u", state.fusion_status.corrected_triplets);
         break;
     case FusionCodecItem:
+        if (state.fusion_enabled && !state.fusion_status.codec_encode_available &&
+            !state.fusion_status.codec_decode_available) {
+            strcpy(value, "Codec: unavailable");
+            break;
+        }
         snprintf(value, sizeof(value), "Codec error: %d", state.fusion_status.codec_error);
         break;
     case FusionEncodeItem:

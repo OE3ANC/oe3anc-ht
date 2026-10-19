@@ -10,6 +10,8 @@ struct FusionStatus {
     FusionPhase phase = FusionPhase::Idle;
     int error = 0;
     int codec_error = 0;
+    bool codec_encode_available = false;
+    bool codec_decode_available = false;
     bool rx_active = false;
     bool rx_audio_timing_muted = false;
     char callsign[11] = {};

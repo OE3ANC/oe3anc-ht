@@ -13,13 +13,7 @@
 #include <string.h>
 #include "ambe.h"
 
-struct ambe_decoder {
-    ambe_parms cur;
-    ambe_parms prev;
-    ambe_parms prev_enh;
-    int        uvquality;
-    uint32_t   rng;
-};
+#include "ambe_state.h"
 
 ambe_decoder *ambe_decoder_create(void)
 {

@@ -262,6 +262,10 @@ ZTEST(fusion_mode, test_metadata_without_audio_and_dgid_filter) {
 }
 
 ZTEST(fusion_mode, test_invalid_settings_cancel_and_microphone_codec) {
+    if (!IS_ENABLED(CONFIG_HT_AMBE_CODEC_BUILTIN)) {
+        ztest_test_skip();
+        return;
+    }
     auto session = route(true, true);
     FusionSettings settings;
     settings.level = 0;
@@ -288,6 +292,10 @@ ZTEST(fusion_mode, test_invalid_settings_cancel_and_microphone_codec) {
 }
 
 ZTEST(fusion_mode, test_microphone_gain_scales_codec_input) {
+    if (!IS_ENABLED(CONFIG_HT_AMBE_CODEC_BUILTIN)) {
+        ztest_test_skip();
+        return;
+    }
     int16_t original[160];
     for (unsigned run = 0; run < 2; ++run) {
         FusionSettings settings;
@@ -367,14 +375,26 @@ static void receive_voice(bool slow = false, bool drop = false) {
 }
 
 ZTEST(fusion_mode, test_received_voice_reaches_speaker) {
+    if (!IS_ENABLED(CONFIG_HT_AMBE_CODEC_BUILTIN)) {
+        ztest_test_skip();
+        return;
+    }
     receive_voice();
 }
 
 ZTEST(fusion_mode, test_rx_speaker_drop_does_not_fake_codec_timing) {
+    if (!IS_ENABLED(CONFIG_HT_AMBE_CODEC_BUILTIN)) {
+        ztest_test_skip();
+        return;
+    }
     receive_voice(false, true);
 }
 
 ZTEST(fusion_mode, test_rx_slow_decode_reports_muted_audio_until_restart) {
+    if (!IS_ENABLED(CONFIG_HT_AMBE_CODEC_BUILTIN)) {
+        ztest_test_skip();
+        return;
+    }
     receive_voice(true);
 }
 
@@ -402,6 +422,52 @@ ZTEST(fusion_mode, test_tone_source_finishes_without_release) {
     k_mutex_unlock(&io_mutex);
     zassert_equal(frames, 50);
     zassert_equal(terminators, 1);
+}
+
+ZTEST(fusion_mode, test_no_codec_keeps_metadata_and_rejects_microphone) {
+    if (IS_ENABLED(CONFIG_HT_AMBE_CODEC_BUILTIN)) {
+        ztest_test_skip();
+        return;
+    }
+    zassert_equal(fusion_prepare_transmit(route(true, true), {}), -ENODEV);
+    auto status = fusion_status();
+    zassert_ok(status.error);
+    zassert_false(status.codec_encode_available);
+    zassert_false(status.codec_decode_available);
+    zassert_equal(status.codec_error, -ENODEV);
+    zassert_equal(fusion_begin_transmit(), -EINVAL);
+    audio_cancel();
+    fusion_cancel();
+
+    modulator.reset();
+    fusion::Frame frame;
+    fusion::Voice voice;
+    memset(frame.bytes, 0x77, sizeof(frame.bytes));
+    append_frame(frame);
+    zassert_true(fusion::encode(fusion::Kind::Header, "FT5D", "ALL", 0, 0, voice, frame));
+    append_frame(frame);
+    zassert_true(fusion::encode(fusion::Kind::Communication, "FT5D", "ALL", 0, 0, voice, frame));
+    append_frame(frame);
+    memset(frame.bytes, 0x77, sizeof(frame.bytes));
+    append_frame(frame);
+    zassert_ok(fusion_receive(route(false), {})); // RX audio requested, but only metadata available.
+    k_mutex_lock(&io_mutex, K_FOREVER);
+    input_position = 0;
+    feed_rx = true;
+    k_mutex_unlock(&io_mutex);
+    for (unsigned i = 0; i < 150 && fusion_status().frames < 2; ++i) {
+        k_sleep(K_MSEC(10));
+    }
+    status = fusion_status();
+    zassert_true(status.frames >= 2);
+    zassert_equal(strcmp(status.callsign, "FT5D"), 0);
+    zassert_ok(status.error);
+    zassert_equal(status.codec_error, -ENODEV);
+    zassert_equal(status.decode_max_us, 0);
+    k_mutex_lock(&io_mutex, K_FOREVER);
+    const auto nonzero = speaker_nonzero;
+    k_mutex_unlock(&io_mutex);
+    zassert_equal(nonzero, 0);
 }
 
 ZTEST(fusion_mode, test_z_transport_fault_latches_and_cancel_cannot_clear_it) {

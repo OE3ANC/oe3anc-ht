@@ -1342,3 +1342,20 @@ ZTEST(c62_radio, test_fusion_cancel_or_release_during_preparation_never_keys) {
     }
     zassert_ok(radio_start({}));
 }
+
+ZTEST(c62_radio, test_fusion_missing_codec_never_keys_voice) {
+    if (IS_ENABLED(CONFIG_HT_AMBE_CODEC_BUILTIN)) {
+        ztest_test_skip();
+        return;
+    }
+    auto command = fusion_enable_command(controller.state());
+    command.fusion_settings.source = FusionSource::Microphone;
+    zassert_ok(controller.execute(command));
+    set_ptt(true);
+    zassert_false(atomic_get(&pa_keyed));
+    zassert_equal(duty, 0);
+    zassert_equal(controller.state().phase, RadioPhase::Receiving);
+    zassert_equal(controller.state().ptt_error, -ENOTSUP);
+    zassert_ok(controller.state().fault);
+    set_ptt(false);
+}

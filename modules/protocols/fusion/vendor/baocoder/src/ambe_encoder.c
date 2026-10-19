@@ -14,13 +14,7 @@
 #include "ambe.h"
 #include "ambe_analysis_int.h"
 
-struct ambe_encoder {
-    ambe_analysis an;
-    ambe_voicing  vc;
-    ambe_parms    cur;
-    ambe_parms    prev;
-    ambe_parms    prev_enh;
-};
+#include "ambe_state.h"
 
 ambe_encoder *ambe_encoder_create(void)
 {

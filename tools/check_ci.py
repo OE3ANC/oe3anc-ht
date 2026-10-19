@@ -144,8 +144,10 @@ def check(dependencies, tag, base_path, skip_tests=False):
         env['SDL_VIDEODRIVER'] = 'dummy'
         cases = [(name, None) for name in NATIVE_TESTS]
         cases += [(name, ROOT / 'tests' / name / 'nvs.conf') for name in ('codeplug_storage', 'settings')]
+        cases += [(name, ROOT / 'tests' / name / 'no_codec.conf')
+                  for name in ('fusion_mode', 'c62_radio')]
         for name, overlay in cases:
-            directory = build / 'tests' / (name + ('-nvs' if overlay else ''))
+            directory = build / 'tests' / (name + ('-' + overlay.stem if overlay else ''))
             run(
                 sys.executable,
                 ROOT / 'tools/build.py',

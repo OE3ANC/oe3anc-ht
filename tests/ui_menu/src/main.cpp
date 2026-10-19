@@ -1109,3 +1109,22 @@ ZTEST(ui_menu, test_menu_has_no_companion_mode_and_ptt_remains_available) {
 }
 
 ZTEST_SUITE(ui_menu, nullptr, setup, before, nullptr, finish);
+
+ZTEST(ui_menu, test_fusion_missing_codec_explanation) {
+    find("Fusion DN test");
+    key(UiKey::Enter);
+    auto state = radio_snapshot();
+    state.fusion_enabled = true;
+    state.fusion_status.codec_encode_available = false;
+    state.fusion_status.codec_decode_available = false;
+    state.fusion_status.codec_error = -ENODEV;
+    model.sync(state);
+    bool found = false;
+    for (unsigned i = 0; i < 20; ++i) {
+        UiListPage page;
+        model.menu_page(page);
+        found |= strcmp(page.rows[page.cursor % 4].name, "Codec: unavailable") == 0;
+        key(UiKey::Down);
+    }
+    zassert_true(found);
+}

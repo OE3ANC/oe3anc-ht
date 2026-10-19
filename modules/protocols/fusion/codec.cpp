@@ -1,60 +1,110 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include <ht/fusion_codec.hpp>
-#include "vendor/baocoder/include/ambe.h"
+#include <errno.h>
+#include <stdlib.h>
 #include <string.h>
 
 namespace ht {
 namespace fusion {
 Codec::~Codec() {
-    ambe_encoder_destroy(encoder_);
-    ambe_decoder_destroy(decoder_);
+    free(allocation_);
 }
 
 bool Codec::init() {
-    if (!encoder_) {
-        encoder_ = ambe_encoder_create();
+    return init(ht_ambe_codec_builtin());
+}
+
+bool Codec::init(const ht_ambe_codec_api *provider) {
+    if (provider == api_ && state_) {
+        return true;
     }
-    if (!decoder_) {
-        decoder_ = ambe_decoder_create();
-        if (decoder_) {
-            // Bound unvoiced synthesis work on C62. The upstream default (3)
-            // exceeded the 20 ms block budget in the first FT-5D bench test.
-            ambe_decoder_set_uvquality(decoder_, 1);
-        }
+    free(allocation_);
+    allocation_ = nullptr;
+    state_ = nullptr;
+    api_ = nullptr;
+    error_ = -ENODEV;
+    if (!provider) {
+        return false;
     }
-    return encoder_ && decoder_;
+    error_ = -EPROTONOSUPPORT;
+    if (provider->abi_version != HT_AMBE_CODEC_ABI_VERSION ||
+        provider->struct_size != sizeof(ht_ambe_codec_api)) {
+        return false;
+    }
+    error_ = -EINVAL;
+    const uint32_t caps = provider->capabilities;
+    const uint32_t alignment = provider->state_alignment;
+    // Bound untrusted metadata before allocation. Overallocate for alignment,
+    // independent of malloc's target-specific natural alignment.
+    if (!caps || (caps & ~(HT_AMBE_CAP_ENCODE | HT_AMBE_CAP_DECODE)) ||
+        provider->sample_rate != HT_AMBE_CODEC_SAMPLE_RATE ||
+        provider->pcm_samples != pcm_samples || provider->voice_bits != voice_bits ||
+        !provider->state_size || provider->state_size > 65536 ||
+        !alignment || alignment > 256 || (alignment & (alignment - 1)) ||
+        !provider->init || !provider->reset ||
+        ((caps & HT_AMBE_CAP_ENCODE) && !provider->encode) ||
+        ((caps & HT_AMBE_CAP_DECODE) && !provider->decode)) {
+        return false;
+    }
+    allocation_ = calloc(1, provider->state_size + alignment - 1);
+    error_ = -ENOMEM;
+    if (!allocation_) {
+        return false;
+    }
+    const uintptr_t address = reinterpret_cast<uintptr_t>(allocation_);
+    void *state = reinterpret_cast<void *>((address + alignment - 1) &
+                                          ~static_cast<uintptr_t>(alignment - 1));
+    error_ = -EIO;
+    if (provider->init(state) != HT_AMBE_CODEC_OK) {
+        free(allocation_);
+        allocation_ = nullptr;
+        return false;
+    }
+    api_ = provider;
+    state_ = state;
+    error_ = 0;
+    return true;
 }
 
 void Codec::reset() {
-    if (encoder_) {
-        ambe_encoder_reset(encoder_);
-    }
-    if (decoder_) {
-        ambe_decoder_reset(decoder_);
+    if (state_) {
+        api_->reset(state_);
     }
 }
 
 bool Codec::encode(const int16_t pcm[pcm_samples], uint8_t bits[voice_bits]) {
-    if (!encoder_ || !pcm || !bits) {
+    if (!bits) {
         return false;
     }
-    ambe_frame_info info = {};
-    return ambe_encode_bits(encoder_, pcm, bits, &info) == 0;
-}
-
-bool Codec::decode(const uint8_t bits[voice_bits], int16_t pcm[pcm_samples]) {
-    if (!decoder_ || !pcm || !bits) {
+    if (!pcm || !(capabilities() & HT_AMBE_CAP_ENCODE) ||
+        api_->encode(state_, pcm, bits) != HT_AMBE_CODEC_OK) {
+        memset(bits, 0, voice_bits);
         return false;
     }
     for (unsigned i = 0; i < voice_bits; ++i) {
         if (bits[i] > 1) {
+            memset(bits, 0, voice_bits);
             return false;
         }
     }
-    ambe_frame_info info = {};
-    const int result = ambe_decode_bits(decoder_, bits, pcm, &info);
-    // Upstream deliberately cannot synthesize AMBE signalling tone frames.
-    if (result < 0 || info.type == AMBE_FRAME_TONE || info.type == AMBE_FRAME_ERASURE) {
+    return true;
+}
+
+bool Codec::decode(const uint8_t bits[voice_bits], int16_t pcm[pcm_samples]) {
+    if (!pcm) {
+        return false;
+    }
+    if (!bits || !(capabilities() & HT_AMBE_CAP_DECODE)) {
+        memset(pcm, 0, pcm_samples * sizeof(int16_t));
+        return false;
+    }
+    for (unsigned i = 0; i < voice_bits; ++i) {
+        if (bits[i] > 1) {
+            memset(pcm, 0, pcm_samples * sizeof(int16_t));
+            return false;
+        }
+    }
+    if (api_->decode(state_, bits, pcm) != HT_AMBE_CODEC_OK) {
         memset(pcm, 0, pcm_samples * sizeof(int16_t));
         return false;
     }

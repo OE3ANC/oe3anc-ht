@@ -3,6 +3,7 @@
 #include <ht/fusion_mode.hpp>
 #include <ht/fusion_modem.hpp>
 #include <ht/fusion_codec.hpp>
+#include <ht/ambe_codec.h>
 #include <string.h>
 #include <zephyr/kernel.h>
 
@@ -50,6 +51,8 @@ static void reset_status() {
     const auto previous = status;
     status = {};
     status.codec_error = previous.codec_error;
+    status.codec_encode_available = previous.codec_encode_available;
+    status.codec_decode_available = previous.codec_decode_available;
     status.encode_max_us = previous.encode_max_us;
     status.decode_max_us = previous.decode_max_us;
     status.codec_overruns = previous.codec_overruns;
@@ -248,7 +251,8 @@ static int receive(uint32_t job, const Request &work) {
     auto &p = processing;
     p.demodulator.reset();
     int64_t last_frame = 0;
-    bool audio_enabled = work.settings.rx_audio && p.codec_ready;
+    bool audio_enabled = work.settings.rx_audio && p.codec_ready &&
+                         (p.codec.capabilities() & HT_AMBE_CAP_DECODE);
     publish_phase(job, FusionPhase::Receiving);
     while (current(job)) {
         int error = audio_read(work.session, AudioInput::Radio, p.input, 240, 100);
@@ -349,7 +353,29 @@ static void worker(void *, void *, void *) {
             processing.codec_ready = processing.codec.init();
         }
         processing.codec.reset();
-        codec_observation(job, false, 0, processing.codec_ready);
+        k_mutex_lock(&mutex, K_FOREVER);
+        if (job == revision) {
+            const uint32_t capabilities = processing.codec.capabilities();
+            status.codec_encode_available = processing.codec_ready &&
+                                             (capabilities & HT_AMBE_CAP_ENCODE);
+            status.codec_decode_available = processing.codec_ready &&
+                                             (capabilities & HT_AMBE_CAP_DECODE);
+            status.codec_error = processing.codec_ready ? 0 : processing.codec.error();
+            if (work.operation == Operation::Transmit &&
+                work.settings.source == FusionSource::Microphone &&
+                !status.codec_encode_available) {
+                if (!status.codec_error) {
+                    status.codec_error = -ENOTSUP;
+                }
+                // An absent encoder is a capability limit, not a transport fault.
+                request = {};
+                status.phase = FusionPhase::Idle;
+                k_condvar_broadcast(&changed);
+                k_mutex_unlock(&mutex);
+                continue;
+            }
+        }
+        k_mutex_unlock(&mutex);
         int error = current(job)
                         ? (work.operation == Operation::Receive ? receive(job, work)
                                                                : transmit(job, work))
@@ -403,7 +429,9 @@ static int start(Operation operation, AudioSession session, const FusionSettings
         }
         k_condvar_wait(&changed, &mutex, K_MSEC(remaining));
     }
-    const int error = status.error ? status.error : job != revision ? -ECANCELED : 0;
+    const int error = status.error ? status.error : job != revision ? -ECANCELED
+                      : operation == Operation::Transmit && status.phase == FusionPhase::Idle
+                          ? status.codec_error : 0;
     k_mutex_unlock(&mutex);
     return error;
 }

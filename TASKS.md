@@ -57,3 +57,35 @@ Branch codex/fusion-dn from main 473461d, preserving other work branches.
 | F4 | DONE | Diagnose FT-5D static TX and silent RX; correct proven AMBE encoder prediction state, independently validate a voiced reference, distinguish decoder timing mute from speaker queue drops, and deliver reviewed/tested matching local packages. | Full gate f4-full-gate.log and final ASan/UBSan f4-final-sanitizers.log PASS; independent review clear (f4-review.txt). Independent codec/reference and quality benchmark evidence build/fusion/diagnosis. Paired packages audio-fix-handoff verified (f4-verify.log); C62 timing after quality reduction and FT-5D audio retest remain pending. |
 
 | F5 | DONE | Follow up C62 RX 24506 us timing mute and distorted TX: exact synthesis fast path, separate microphone gain from modulation amplitude, focused regressions, independent review, full gate and matching local packages. Keep timing and RF guards; physical audio quality remains pending. | Full gate f5-full-gate.log PASS (48 render pairs); focused mode9/menu23 and exact synthesis regression PASS. Independent review f5-review.txt clear after bounded UI-help fix. Host synthesis benchmark 45.9% faster, bit-exact; C62 timing and FT-5D distortion remain pending. Local package destination audio-followup-handoff; final commit/identity verification recorded in state.md at handoff. |
+
+## Fusion DN normal-mode integration — grill-me decisions
+
+User confirms F5 hardware RX works and TX levels are good at25% microphone gain.
+Deviation/audio calibration remains a later bench task. Planning only until the
+grill-me phase concludes; no implementation changes in this checkpoint.
+
+Agreed scope: Fusion DN selectable in channels/VFO and companion; home label DN.
+Support ordinary separate RX/TX frequencies and offsets like FM/M17, not a
+simplex-only restriction. Check Fusion FICH/repeater handling against upstream;
+physical repeater interoperability remains a bench acceptance item, with no
+DMR slot timing requirement. Use global callsign, matching M17 behavior when
+unset: RX allowed, TX rejected. Per-channel TX DG-ID00 and optional RX DG-ID
+filter, defaultAll. Defaults Mic, RXaudioon, invertedTX, micgain25%; retain guards.
+Keep development Tone/polarity/gain/deviation/diagnostics as temporary overrides;
+normal mode returns to microphone after reboot. Proposed saved global DN mic
+gain/deviation settings; no channel-specific audio calibration. Paired companion
+editing/validation/import/export; preserve existing FM/M17 data and settings.
+
+| ID | Status | Deliverable and acceptance | Evidence |
+|---|---|---|---|
+| F6 | READY | Integrate normal Fusion DN mode across radio/channel/VFO/persistence and companion; global callsign gate, split frequencies, per-channel DG-ID, global audio defaults and development overrides. Preserve RF ownership/PTT cancellation and existing channels. | Planning decisions above; independent review, focused radio/storage/UI/protocol regressions, full paired gate, exact matching local packages and bench guide required. No automatic flash/push/release; no WIRES-X/VW or DMR. |
+
+## Codec boundary before normal-mode integration
+
+User approved a codec-neutral boundary now, with baocoder still linked in. Binary
+loader/flash slot/companion codec-file upload remain a separate future milestone.
+F6 follows this preparatory step; no normal-mode integration in this milestone.
+
+| ID | Status | Deliverable and acceptance | Evidence |
+|---|---|---|---|
+| F7 | DONE | Versioned C AMBE2450 descriptor and adapter with firmware-owned state; isolate vendor dependencies, retain bit-identical built-in audio, optional codec-free build. Metadata RX and reference Tone remain usable without codec; reject microphone TX before RF with clear UI. Validate ABI, memory/capabilities and unavailable behavior; independent review, full paired gate, commit and matching local packages. | Full gate f7-full-gate.log PASS (built-in/codec-free variants,48 render pairs), portable ABI and exact adapter equivalence PASS; independent f7-review.txt clear. Final sanitizer/package identities recorded in state.md at handoff. No loader or flash-layout changes. |

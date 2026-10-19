@@ -152,7 +152,11 @@ void UiModel::home(UiHome &view) const {
     }
     if (error_ || state_.ptt_error) {
         const int error = error_ ? error_ : state_.ptt_error;
-        snprintf(view.activity, sizeof(view.activity), "Radio error %d", error);
+        if (state_.fusion_enabled && error == -ENOTSUP) {
+            strcpy(view.activity, "Voice codec unavailable");
+        } else {
+            snprintf(view.activity, sizeof(view.activity), "Radio error %d", error);
+        }
         view.status = UiStatusColor::Red;
     }
     if (view.transmitting) {

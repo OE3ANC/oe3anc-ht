@@ -571,6 +571,11 @@ void RadioController::apply_ptt(bool pressed, bool remote) {
             state_.ptt_error = -EADDRNOTAVAIL;
             return;
         }
+        if (state_.fusion_enabled && state_.fusion_settings.source == FusionSource::Microphone &&
+            !backend_status().fusion_status.codec_encode_available) {
+            state_.ptt_error = -ENOTSUP;
+            return;
+        }
         cancel_monitor();
         if (state_.fault) {
             return;
