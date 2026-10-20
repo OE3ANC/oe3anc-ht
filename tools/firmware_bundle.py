@@ -42,6 +42,7 @@ def build_bundle(build_dir, tag=None):
         ('slot0_partition', (0, PARTITION_SIZE)),
         ('dsp_firmware', (PARTITION_SIZE, PARTITION_SIZE)),
         ('storage_partition', (0x300000, PARTITION_SIZE)),
+        ('codec_partition', (0x200000, PARTITION_SIZE)),
     ):
         found = re.search(r'\b' + label + r':[^{}]+\{[^{}]*?\breg\s*=\s*<([^>]+)>', dts)
         if not found or tuple(int(cell, 0) for cell in found[1].split()) != values:

@@ -52,6 +52,9 @@ class Element {
     }
 }
 const names = [
+    '[data-codec-file]',
+    '[data-codec-status]',
+    '[data-codec-install]',
     '[data-firmware-status]',
     'progress',
     '[data-boot-connect]',
@@ -589,3 +592,56 @@ for (const action of ['cancel', 'confirm', 'changed', 'partial']) {
     }
 }
 console.log('PASS: file-independent settings reset preview, required verification, acknowledgement, cancellation, identity and partial-reset recovery');
+
+const { codecImage } = await import('./codec_image.mjs');
+let codecWrites = 0;
+for (const action of ['cancel', 'confirm', 'changed', 'partial']) {
+    connected();
+    await tools.selectFile(new File([codecImage()], 'codec.bin'), false, true);
+    assert.ok(tools.codec);
+    tools.connection.installCodec = async (bytes, options) => {
+        assert.deepEqual(bytes, codecImage());
+        assert.equal(options.acknowledged, true);
+        assert.equal(options.verifyAfterWrite, true);
+        assert.equal(options.applicationOnly, false);
+        codecWrites++;
+        if (action === 'partial') {
+            throw Object.assign(new Error('Lost codec response'), { flashMayHaveChanged: true });
+        }
+        return 'hash';
+    };
+    const before = codecWrites;
+    const installing = tools.write(false, false, true);
+    await waitForPreview();
+    assert.equal(tools.flashSelection.hidden, true);
+    assert.equal(tools.verifyAfterWrite.disabled, true);
+    assert.equal(tools.confirm.disabled, true);
+    assert.match(get('data-flash-preview').textContent, /0x200000, 0x202000/);
+    assert.match(get('data-flash-preview').textContent, /settings and calibration are preserved/);
+    tools.confirm.listeners.get('click')();
+    assert.equal(codecWrites, before);
+    if (action === 'cancel') {
+        tools.dialog.close('cancel');
+    } else {
+        tools.verifyAfterWrite.checked = false;
+        tools.acknowledgement.checked = true;
+        tools.acknowledgement.change();
+        if (action === 'changed') {
+            tools.connection.info = { ...info };
+        }
+        tools.confirm.click();
+    }
+    await installing;
+    assert.equal(codecWrites, before + (['confirm', 'partial'].includes(action) ? 1 : 0));
+    if (action === 'confirm') {
+        assert.match(tools.status.textContent, /every written byte verified/);
+        assert.match(tools.status.textContent, /reboot to activate/);
+    }
+    if (action === 'partial') {
+        assert.match(tools.status.textContent, /install the codec again/);
+        assert.doesNotMatch(tools.status.textContent, /radio may not boot/);
+    }
+}
+await tools.selectFile(new File([new Uint8Array(112)], 'invalid.bin'), false, true);
+assert.equal(tools.codec, null);
+console.log('PASS: local codec selection, acknowledged preview, mandatory verification, cancellation, identity and recovery');

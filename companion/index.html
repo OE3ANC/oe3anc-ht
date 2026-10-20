@@ -262,6 +262,15 @@
           <p data-bundle-status class="hint">No firmware bundle selected.</p>
           <p class="hint">First install: application + DSP. Updates preserve settings and calibration.</p>
         </div>
+        <div class="tool-card">
+          <h3>Install codec</h3>
+          <p>Select a local codec <code>.bin</code> image. Installation preserves firmware, DSP, settings and calibration. Reboot to activate.</p>
+          <div class="actions">
+            <label class="file-button">Select codec image<input data-codec-file type="file" accept=".bin,application/octet-stream"></label>
+            <button type="button" data-codec-install disabled>Install codec</button>
+          </div>
+          <p data-codec-status class="hint">No codec image selected.</p>
+        </div>
         <div class="tool-card calibration-card">
           <h3>Factory calibration</h3>
           <p>Read-only power tables. PWM duty is not measured RF power.</p>

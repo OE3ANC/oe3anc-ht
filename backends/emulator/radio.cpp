@@ -147,9 +147,9 @@ BackendStatus backend_status() {
     k_mutex_lock(&peripheral_mutex, K_FOREVER);
     BackendStatus result = observation;
     if (fusion_enabled || configuration.mode == Mode::FusionDn) {
-        result.fusion_status.codec_encode_available = IS_ENABLED(CONFIG_HT_AMBE_CODEC_BUILTIN);
-        result.fusion_status.codec_decode_available = IS_ENABLED(CONFIG_HT_AMBE_CODEC_BUILTIN);
-        result.fusion_status.codec_error = IS_ENABLED(CONFIG_HT_AMBE_CODEC_BUILTIN) ? 0 : -ENODEV;
+        result.fusion_status.codec_encode_available = IS_ENABLED(CONFIG_HT_AMBE_CODEC_TEST_PROVIDER);
+        result.fusion_status.codec_decode_available = IS_ENABLED(CONFIG_HT_AMBE_CODEC_TEST_PROVIDER);
+        result.fusion_status.codec_error = IS_ENABLED(CONFIG_HT_AMBE_CODEC_TEST_PROVIDER) ? 0 : -ENODEV;
         result.fusion_status.phase = transmitting ? FusionPhase::Transmitting : FusionPhase::Receiving;
         if (fusion_enabled && transmitting && fusion_settings.source == FusionSource::Tone &&
             k_uptime_get() - fusion_started >= 5400) {

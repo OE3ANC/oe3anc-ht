@@ -717,3 +717,51 @@ for (const option of ['changedId', 'cancelBefore', 'cancelDuring', 'corruptProgr
     assert.equal(connection.ready, false);
 }
 console.log('PASS: acknowledged, verified settings reset preserves every byte outside NVS; identity, busy, cancellation and verification failure guards');
+
+// Codec writes use their own validated slot and preserve the complete surrounding flash.
+const { codecImage, invalidCodecs } = await import('./codec_image.mjs');
+for (const bytes of invalidCodecs) {
+    const target = new Port({ allowWrites: true });
+    await connection.connect(target, helper);
+    await assert.rejects(connection.installCodec(bytes, writeOptions));
+    assert.equal(writeOps(target).length, 0);
+}
+for (const scenario of ['success', 'cancel', 'corruptProgram']) {
+    const target = new Port({ allowWrites: true, corruptProgram: scenario === 'corruptProgram' });
+    await connection.connect(target, helper);
+    const before = target.flash.slice();
+    const bytes = codecImage();
+    const expected = before.slice();
+    expected.fill(255, 0x200000, 0x202000);
+    expected.set(bytes, 0x200000);
+    await assert.rejects(connection.installCodec(bytes), /acknowledgement/);
+    await assert.rejects(connection.installCodec(bytes,
+        { ...writeOptions, verifyAfterWrite: false }), /requires verification/);
+    await assert.rejects(connection.installCodec(bytes,
+        { ...writeOptions, applicationOnly: true }), /cannot select firmware/);
+    assert.equal(writeOps(target).length, 0);
+    const cancellation = new AbortController();
+    const installing = connection.installCodec(bytes, {
+        ...writeOptions,
+        signal: cancellation.signal,
+        progress: value => {
+            if (scenario === 'cancel' && value.stage === 'write') {
+                cancellation.abort('cancel codec');
+            }
+        }
+    });
+    // Caller mutation after invocation cannot change the validated source snapshot.
+    bytes.fill(0);
+    if (scenario === 'success') {
+        await installing;
+        assert.deepEqual(target.flash, expected);
+        assert.equal(target.commands.filter(raw => raw[1] === 0x0e).length, 65);
+    } else {
+        await assert.rejects(installing, error => error.flashMayHaveChanged === true);
+        assert.equal(connection.ready, false);
+    }
+    assert.deepEqual(target.flash.subarray(0, 0x200000), before.subarray(0, 0x200000));
+    assert.deepEqual(target.flash.subarray(0x202000), before.subarray(0x202000));
+    await connection.close();
+}
+console.log('PASS: codec install revalidation before erase, required verification, source isolation, surrounding flash preservation and interrupted-install cleanup');

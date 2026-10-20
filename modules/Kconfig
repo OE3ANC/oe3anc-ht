@@ -72,13 +72,18 @@ config HT_M17_PROTOCOL
     depends on CPP
     default y
 
-config HT_AMBE_CODEC_BUILTIN
-    bool "Built-in AMBE+2 2450 codec"
-    default y
-    depends on HT_FUSION_PROTOCOL
+config HT_AMBE_CODEC_FLASH
+    bool "Optional installed AMBE codec"
+    default y if BOARD_C62
+    depends on HT_FUSION_PROTOCOL && BOARD_C62
     help
-      Include the baocoder voice provider. When disabled, Fusion metadata and
-      development reference-tone tests remain available without voice coding.
+      Validate and use a user-installed codec image at boot. An absent or invalid
+      image leaves metadata reception and preencoded tone tests available.
+
+config HT_AMBE_CODEC_TEST_PROVIDER
+    bool "Synthetic codec for native transport tests"
+    depends on ZTEST && !BOARD_C62 && HT_FUSION_PROTOCOL
+    default n
 
 config HT_FUSION_PROTOCOL
     bool "Fusion DN framing and modem"

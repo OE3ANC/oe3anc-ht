@@ -1352,7 +1352,7 @@ ZTEST(c62_radio, test_fusion_missing_codec_never_keys_voice) {
     RadioConfig config;
     strcpy(config.callsign, "OE3ANC");
     configure(config);
-    if (IS_ENABLED(CONFIG_HT_AMBE_CODEC_BUILTIN)) {
+    if (IS_ENABLED(CONFIG_HT_AMBE_CODEC_TEST_PROVIDER)) {
         ztest_test_skip();
         return;
     }
@@ -1382,7 +1382,7 @@ ZTEST(c62_radio, test_normal_dn_voice_ptt_and_missing_callsign) {
     strcpy(config.callsign, "OE3ANC");
     configure(config);
     set_ptt(true);
-    if (IS_ENABLED(CONFIG_HT_AMBE_CODEC_BUILTIN)) {
+    if (IS_ENABLED(CONFIG_HT_AMBE_CODEC_TEST_PROVIDER)) {
         zassert_true(atomic_get(&pa_keyed));
         zassert_equal(controller.state().phase, RadioPhase::Transmitting);
         zassert_equal(fusion_status().phase, FusionPhase::Transmitting);

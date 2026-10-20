@@ -1,6 +1,6 @@
 # Fusion DN operation and bench checks
 
-Fusion DN is a normal channel/VFO mode with software AMBE voice. The user has
+Fusion DN is a normal channel/VFO mode with an optional installed voice codec. The user has
 confirmed simplex RX/TX audio with a Yaesu FT-5D. Split frequencies are supported;
 physical repeater operation and calibrated deviation still need bench testing.
 VW, WIRES-X and DMR are outside this implementation.
@@ -59,10 +59,14 @@ queue drops. Restart reception to clear a timing mute. If a peer stops decoding,
 record SDR IQ before changing deviation. The companion has menu controls and
 codeplug editing, without browser audio streaming.
 
-## Optional codec build
+## Optional codec image
 
-The default build includes the working codec through its versioned interface.
-`CONFIG_HT_AMBE_CODEC_BUILTIN=n` retains metadata RX and development Tone, but
-shows **Codec: unavailable** and blocks microphone PTT before RF without a
-transport fault. A separate user-installed codec binary is future work; there
-is no additional codec file to flash yet.
+Firmware does not bundle an AMBE codec. Install a compatible local `.bin` using
+companion Firmware tools and reboot. The tools preserve application/DSP/settings
+and verify written bytes. Without a valid codec, metadata RX and Development Tone
+remain available, while microphone PTT is blocked before RF.
+See [codec installation and compatibility](ambe-codec-module.md).
+
+After first installation, verify microphone TX and voice RX with the FT-5D and
+check timing maxima. The previous linked-codec audio results do not by themselves
+verify execution from an independently installed image.

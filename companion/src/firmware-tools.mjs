@@ -4,6 +4,8 @@ import { createFlashBackup, parseFlashBackup, MAX_BACKUP_BYTES } from './flash-b
 import { sha256, parseFirmwareBundle, MAX_BUNDLE_BYTES, ERASE_SIZE } from './firmware-bundle.mjs';
 import { decodeCalibration, showCalibration, JOURNAL_SIZE } from './calibration.mjs';
 
+import { parseCodecImage, CODEC_SLOT_SIZE } from './codec-image.mjs';
+
 const address = value => '0x' + value.toString(16).padStart(6, '0');
 
 function download(content, filename, type) {
@@ -85,6 +87,16 @@ export class FirmwareTools {
                 void this.read(true, true);
             }
         });
+        root.querySelector('[data-codec-file]').addEventListener('change', event => {
+            const file = event.target.files?.[0];
+            event.target.value = '';
+            if (file) {
+                void this.selectFile(file, false, true);
+            }
+        });
+        root.querySelector('[data-codec-install]').addEventListener('click', () => {
+            void this.write(false, false, true);
+        });
         root.querySelector('[data-settings-reset]').addEventListener('click', () => {
             void this.write(false, true);
         });
@@ -150,11 +162,13 @@ export class FirmwareTools {
         }
         this.root.querySelector('[data-factory-download]').disabled =
             this.busy || (!this.factoryBytes && !this.connection.ready);
-        for (const name of ['data-bundle-file', 'data-backup-file']) {
+        for (const name of ['data-bundle-file', 'data-backup-file', 'data-codec-file']) {
             this.root.querySelector(`[${name}]`).disabled = !!this.busy;
         }
         this.root.querySelector('[data-flash-update]').disabled =
             this.busy || !this.connection.ready || !this.bundle;
+        this.root.querySelector('[data-codec-install]').disabled =
+            this.busy || !this.connection.ready || !this.codec;
         const reason = restoreError(this.backup, this.connection.info);
         this.root.querySelector('[data-restore-status]').textContent =
             reason ||
@@ -303,20 +317,38 @@ export class FirmwareTools {
         }
     }
 
-    async selectFile(file, restoring) {
+    async selectFile(file, restoring, installingCodec = false) {
         if (this.busy) {
             return;
         }
-        const key = restoring ? 'backup' : 'bundle';
+        const key = installingCodec ? 'codec' : restoring ? 'backup' : 'bundle';
         const label = this.root.querySelector(
-            restoring ? '[data-backup-status]' : '[data-bundle-status]'
+            installingCodec
+                ? '[data-codec-status]'
+                : restoring ? '[data-backup-status]' : '[data-bundle-status]'
         );
         this[key] = null;
         label.textContent = 'Validating ' + file.name + '…';
         this.start();
         try {
-            if (file.size > (restoring ? MAX_BACKUP_BYTES : MAX_BUNDLE_BYTES)) {
+            const limit = installingCodec
+                ? CODEC_SLOT_SIZE
+                : restoring ? MAX_BACKUP_BYTES : MAX_BUNDLE_BYTES;
+            if (file.size > limit) {
                 throw new Error('Selected file exceeds the supported size limit');
+            }
+            if (installingCodec) {
+                const bytes = new Uint8Array(await file.arrayBuffer());
+                const parsed = parseCodecImage(bytes);
+                if (this.abort.signal.aborted) {
+                    throw this.abort.signal.reason;
+                }
+                this.codec = { bytes: parsed.bytes, name: file.name };
+                label.textContent = `${file.name} · validated C62 codec · ${bytes.length.toLocaleString()} bytes`;
+                this.message(
+                    'Codec validated locally. Connect the bootloader, then review installation.'
+                );
+                return;
             }
             const text = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(
                 await file.arrayBuffer()
@@ -346,8 +378,8 @@ export class FirmwareTools {
         }
     }
 
-    async write(restoring, resetting = false) {
-        const selected = restoring ? this.backup : this.bundle;
+    async write(restoring, resetting = false, installingCodec = false) {
+        const selected = installingCodec ? this.codec : restoring ? this.backup : this.bundle;
         if (
             this.busy ||
             !this.connection.ready ||
@@ -361,9 +393,11 @@ export class FirmwareTools {
         try {
             const parsed = resetting
                 ? null
-                : await (restoring
-                      ? parseFlashBackup(selected.text)
-                      : parseFirmwareBundle(selected.text));
+                : installingCodec
+                  ? parseCodecImage(selected.bytes)
+                  : await (restoring
+                        ? parseFlashBackup(selected.text)
+                        : parseFirmwareBundle(selected.text));
             if (this.abort.signal.aborted) {
                 throw this.abort.signal.reason;
             }
@@ -374,17 +408,27 @@ export class FirmwareTools {
                 throw new Error(restoreError(parsed, info));
             }
             this.flashTarget.value = 'pair';
-            this.flashSelection.hidden = restoring || resetting;
-            this.verifyAfterWrite.disabled = resetting;
+            this.flashSelection.hidden = restoring || resetting || installingCodec;
+            this.verifyAfterWrite.disabled = resetting || installingCodec;
             const showPreview = () => {
                 const applicationOnly =
-                    !restoring && !resetting && this.flashTarget.value === 'application';
+                    !restoring &&
+                    !resetting &&
+                    !installingCodec &&
+                    this.flashTarget.value === 'application';
                 const lines = [
                     resetting ? 'Operation: reset settings and codeplug' : `File: ${selected.name}`,
                     `Target: C62 · ${info.flashSize.toLocaleString()} bytes`,
                     `Flash JEDEC: ${address(info.flashId)} · radio UUID: ${info.chipId ?? 'unavailable'}`
                 ];
-                if (resetting) {
+                if (installingCodec) {
+                    lines.push(
+                        `Codec ABI: 1 · ${parsed.bytes.length.toLocaleString()} bytes`,
+                        `Sector erase: [${address(parsed.offset)}, ${address(parsed.offset + Math.ceil(parsed.bytes.length / ERASE_SIZE) * ERASE_SIZE)})`,
+                        'Replaces the installed codec. Firmware, DSP, settings and calibration are preserved.',
+                        'Verification is required. Disconnect, unplug and reboot to activate the codec.'
+                    );
+                } else if (resetting) {
                     lines.push(
                         'Deletes all saved settings, channels and banks. Keep a complete backup first.',
                         `Reset extent: [${address(SETTINGS_OFFSET)}, ${address(SETTINGS_OFFSET + SETTINGS_SIZE)}) · ${SETTINGS_SIZE.toLocaleString()} bytes`,
@@ -424,14 +468,18 @@ export class FirmwareTools {
                     'Keep power and cable connected until the operation finishes. Cancellation after writing begins may leave incomplete flash.'
                 );
                 this.root.querySelector('[data-flash-preview]').textContent = lines.join('\n');
-                this.root.querySelector('[data-flash-review-title]').textContent = resetting
+                this.root.querySelector('[data-flash-review-title]').textContent = installingCodec
+                    ? 'Install codec'
+                    : resetting
                     ? 'Reset settings and codeplug'
                     : restoring
                       ? 'Restore complete same-radio backup'
                       : applicationOnly
                         ? 'Flash application only'
                         : 'Flash matching application/DSP pair';
-                this.confirm.textContent = resetting
+                this.confirm.textContent = installingCodec
+                    ? 'Install codec'
+                    : resetting
                     ? 'Reset settings'
                     : restoring
                       ? 'Restore all flash'
@@ -464,9 +512,12 @@ export class FirmwareTools {
             if (!this.connection.ready || this.connection.info !== info) {
                 throw new Error('Bootloader changed; reconnect and review again');
             }
-            const verifyAfterWrite = resetting || this.verifyAfterWrite.checked;
+            const verifyAfterWrite = resetting || installingCodec || this.verifyAfterWrite.checked;
             const applicationOnly =
-                !restoring && !resetting && this.flashTarget.value === 'application';
+                !restoring &&
+                !resetting &&
+                !installingCodec &&
+                this.flashTarget.value === 'application';
             const options = {
                 acknowledged: true,
                 verifyAfterWrite,
@@ -477,13 +528,17 @@ export class FirmwareTools {
             this.message(
                 `Revalidating source and radio identity; keep power and cable connected through programming${verifyAfterWrite ? ' and verification' : ''}…`
             );
-            const result = await (resetting
-                ? this.connection.resetSettings(options)
-                : restoring
-                  ? this.connection.restoreBackup(selected.text, options)
-                  : this.connection.updateFirmware(selected.text, options));
+            const result = await (installingCodec
+                ? this.connection.installCodec(parsed.bytes, options)
+                : resetting
+                  ? this.connection.resetSettings(options)
+                  : restoring
+                    ? this.connection.restoreBackup(selected.text, options)
+                    : this.connection.updateFirmware(selected.text, options));
             this.message(
-                resetting
+                installingCodec
+                    ? `Codec installation completed and every written byte verified. SHA-256: ${result}. Disconnect, unplug and reboot to activate the codec.`
+                    : resetting
                     ? 'Settings reset completed and verified. Disconnect, unplug and reboot the radio to initialize writable defaults. Then read the radio again before uploading a codeplug.'
                     : `${restoring ? 'Complete flash restore' : applicationOnly ? 'Application-only update' : 'Application/DSP update'} completed${verifyAfterWrite ? ' and every written byte verified' : '; readback verification skipped'}. ${restoring ? 'Backup SHA-256' : 'Release'}: ${result}. Unplug before rebooting; connect the freshly booted application with its matching companion.`
             );
@@ -493,7 +548,9 @@ export class FirmwareTools {
             }
             await this.connection.close();
             this.message(
-                resetting && error.flashMayHaveChanged
+                installingCodec && error.flashMayHaveChanged
+                    ? `${error.message}. Codec installation may be incomplete. Re-enter bootloader mode, reconnect and install the codec again.`
+                    : resetting && error.flashMayHaveChanged
                     ? `${error.message}. Settings reset may be incomplete. Re-enter bootloader mode, reconnect and repeat the settings reset before using saved settings.`
                     : error.flashMayHaveChanged
                       ? `${error.message}. Flash may be incomplete and the radio may not boot. Keep your backup; re-enter bootloader mode, reconnect and repeat the complete paired update or this same-radio restore.`

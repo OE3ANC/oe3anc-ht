@@ -11,7 +11,7 @@ Codec::~Codec() {
 }
 
 bool Codec::init() {
-    return init(ht_ambe_codec_builtin());
+    return init(ht_ambe_codec_provider());
 }
 
 bool Codec::init(const ht_ambe_codec_api *provider) {

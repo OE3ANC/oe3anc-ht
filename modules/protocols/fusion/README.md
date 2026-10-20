@@ -23,32 +23,19 @@ The samples still require hardware deviation calibration. RX sync is normalized
 before output; callers must run the frame decoder. Each frame reacquires sync;
 this does not provide a carrier detector or independently validate received RF.
 
-`fusion_codec.hpp` wraps baocoder raw49-bit APIs, never DMR on-air framing.
-`init()` allocates encoder/decoder once outside audio callbacks; reset/encode/decode
-allocate nothing. Init can be retried after allocation failure; partial state is
-released by the destructor. Do not copy or use one instance concurrently. PCM is
-160 signed16-bit samples at8kHz per block. The wrapper selects unvoiced synthesis
-quality1 (upstream default3) to reduce CPU work: the initial C62/FT-5D test
-measured32,949us for one block and triggered the20ms guard. This changes decoded
-audio approximation, not transmitted bits; target timing after this change must
-still be measured. Invalid bit values and unsupported AMBE
-tone/erasure frames return false; unsupported decoded frames are muted. Upstream
-baocoder has one local functional patch: the encoder reconstructs each emitted
-payload (including silence) for its prediction history, matching receiver gain
-and spectral state. Copying the unquantised analyser state left gamma at zero
-and caused excessive decoded gain on subsequent frames. The wrapper does not
-change raw49 ordering. Other imported changes are trailing whitespace cleanup.
-AMBE signalling tones remain unsupported. The fixed TX reference is a 200 Hz
-harmonic-rich voiced signal, checked with an independent mbelib decoder; it is
-not a DVSI signalling-tone frame or an over-the-air verification.
+`fusion_codec.hpp` wraps the optional raw49 codec ABI, never DMR on-air framing.
+State allocation occurs only during initialization outside audio callbacks.
+One worker owns the instance; callbacks do not allocate or retain caller buffers.
+See [codec installation and ABI](../../../docs/ambe-codec-module.md). No codec
+implementation is included. The fixed TX reference is a preencoded 200 Hz
+harmonic-rich voiced signal, not an AMBE signalling-tone frame.
 
 ## Reference provenance
 
-- Baocoder: https://github.com/jasiek/baocoder, commit
-  `cef8125c7b2f3fffeecb8f2162a90d2bb0520ade`, ISC. Only codec source/header
-  dependencies retained; crypto/tools omitted. Original `LICENSE` retained,
-  including its notice about firmware-derived quantizer tables. No claim is made
-  that this notice establishes independent redistribution rights to those tables.
+- The fixed preencoded tone was generated with baocoder commit
+  `cef8125c7b2f3fffeecb8f2162a90d2bb0520ade` plus the historical predictor fix.
+  Its attribution remains in `LICENSES/BAOCODER.txt`; no encoder source is needed
+  to transmit that fixture.
 - MMDVMHost: https://github.com/g4klx/MMDVMHost, commit
   `9384d683c9993f67af52b062b1bf9d4df11b6446`, GPL-2.0-or-later for imported code.
   YSFConvolution uses fixed arrays instead of heap storage and C rather than C++
@@ -76,7 +63,7 @@ logging declarations/JSON dependency; it does not alter upstream algorithms.
 Native checks cover exact TX bytes and RX payloads, callsigns/DG-ID, invalid input,
 correctable FICH/triple errors, rejected FICH and independent DCH-CRC failures,
 30 modem channel scenarios (sample phase, +/-300ppm clocks, polarity, DC, gain,
-noise), idle counter rebasing and50 codec tone blocks plus silence. Impaired modem
+noise), idle counter rebasing, codec ABI and image validation. Impaired modem
 checks require identical recovered metadata/voice after FEC, allowing corrected
 channel errors. `FUSION_SANITIZE=1` enables ASan+UBSan where available.
 
@@ -91,14 +78,3 @@ Do not put these buffers on a small audio callback stack. Keep audio callbacks
 limited to bounded queue/ring operations; all codec/modem processing belongs to
 the worker. FT-5D simplex framing works in initial bench tests; voice quality and C62
 decoder timing still need improvement. Repeater testing remains deferred.
-
-The local quality-1 synthesis patch replaces per-sample 64-bit division with
-exact modulo-2^32 multiplication. PCM samples, phase and RNG state are unchanged;
-a baseline regression covers qualities 1 through 64. This reduces CPU cost
-without changing the RX timing guard or the decoder's audio model.
-
-Codec integration uses the versioned interface described in
-[the codec module guide](../../../docs/ambe-codec-module.md). The linked adapter
-owns the only production baocoder type dependencies. Encoder/decoder structure
-definitions were moved unchanged to the vendor-private `ambe_state.h` so the
-adapter can initialize firmware-owned storage without vendor heap allocation.

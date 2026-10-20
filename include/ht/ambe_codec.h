@@ -45,8 +45,8 @@ struct ht_ambe_codec_api {
     int32_t (*decode)(void *state, const uint8_t *bits, int16_t *pcm);
 };
 
-/* Linked-in provider only. Returns NULL when excluded from the build. */
-const struct ht_ambe_codec_api *ht_ambe_codec_builtin(void);
+/* Validated installed provider; NULL when absent or incompatible. */
+const struct ht_ambe_codec_api *ht_ambe_codec_provider(void);
 
 #ifdef __cplusplus
 }

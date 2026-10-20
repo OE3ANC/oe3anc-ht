@@ -448,3 +448,12 @@ paired with the firmware; [CPS compatibility](cps-binary.md) specifies defaults
 and backward reading of existing FM/M17 records. Development controls remain
 transient. Empty global callsigns allow reception but reject M17/Fusion voice TX.
 Existing session/release matching and radio-owned navigation/PTT guards apply.
+
+## Optional codec installation
+
+Firmware tools accept codec image format 1 through the bootloader connection.
+This is independent of the application wire protocol and its release handshake.
+The image contract and flash region are specified in
+[the codec image guide](../../docs/ambe-codec-module.md). A local image is checked
+before erase, installed only in the codec slot and read back before success.
+Normal firmware updates preserve that slot. Activation requires reboot.

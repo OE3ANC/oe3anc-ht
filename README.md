@@ -68,7 +68,7 @@ older firmware may not read settings saved by newer versions.
   an optional startup animation and chime, and a transmit time limit.
 - Physical PTT and companion connection available without a mode switch;
   PTT activates after a 300 ms hold.
-- Fusion DN voice RX/TX in channels and VFO, with software AMBE, global callsign,
+- Fusion DN voice RX/TX in channels and VFO, with an optional installed voice codec, global callsign,
   DG-ID filtering and split frequencies. Simplex audio tested with the FT-5D;
   physical repeater operation remains unverified.
 - Desktop emulator for exploring the radio interface.

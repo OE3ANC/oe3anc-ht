@@ -262,7 +262,7 @@ ZTEST(fusion_mode, test_metadata_without_audio_and_dgid_filter) {
 }
 
 ZTEST(fusion_mode, test_invalid_settings_cancel_and_microphone_codec) {
-    if (!IS_ENABLED(CONFIG_HT_AMBE_CODEC_BUILTIN)) {
+    if (!IS_ENABLED(CONFIG_HT_AMBE_CODEC_TEST_PROVIDER)) {
         ztest_test_skip();
         return;
     }
@@ -292,7 +292,7 @@ ZTEST(fusion_mode, test_invalid_settings_cancel_and_microphone_codec) {
 }
 
 ZTEST(fusion_mode, test_microphone_gain_scales_codec_input) {
-    if (!IS_ENABLED(CONFIG_HT_AMBE_CODEC_BUILTIN)) {
+    if (!IS_ENABLED(CONFIG_HT_AMBE_CODEC_TEST_PROVIDER)) {
         ztest_test_skip();
         return;
     }
@@ -375,7 +375,7 @@ static void receive_voice(bool slow = false, bool drop = false) {
 }
 
 ZTEST(fusion_mode, test_received_voice_reaches_speaker) {
-    if (!IS_ENABLED(CONFIG_HT_AMBE_CODEC_BUILTIN)) {
+    if (!IS_ENABLED(CONFIG_HT_AMBE_CODEC_TEST_PROVIDER)) {
         ztest_test_skip();
         return;
     }
@@ -383,7 +383,7 @@ ZTEST(fusion_mode, test_received_voice_reaches_speaker) {
 }
 
 ZTEST(fusion_mode, test_rx_speaker_drop_does_not_fake_codec_timing) {
-    if (!IS_ENABLED(CONFIG_HT_AMBE_CODEC_BUILTIN)) {
+    if (!IS_ENABLED(CONFIG_HT_AMBE_CODEC_TEST_PROVIDER)) {
         ztest_test_skip();
         return;
     }
@@ -391,7 +391,7 @@ ZTEST(fusion_mode, test_rx_speaker_drop_does_not_fake_codec_timing) {
 }
 
 ZTEST(fusion_mode, test_rx_slow_decode_reports_muted_audio_until_restart) {
-    if (!IS_ENABLED(CONFIG_HT_AMBE_CODEC_BUILTIN)) {
+    if (!IS_ENABLED(CONFIG_HT_AMBE_CODEC_TEST_PROVIDER)) {
         ztest_test_skip();
         return;
     }
@@ -425,7 +425,7 @@ ZTEST(fusion_mode, test_tone_source_finishes_without_release) {
 }
 
 ZTEST(fusion_mode, test_no_codec_keeps_metadata_and_rejects_microphone) {
-    if (IS_ENABLED(CONFIG_HT_AMBE_CODEC_BUILTIN)) {
+    if (IS_ENABLED(CONFIG_HT_AMBE_CODEC_TEST_PROVIDER)) {
         ztest_test_skip();
         return;
     }

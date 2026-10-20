@@ -7,6 +7,7 @@ import {
     ERASE_SIZE,
     parseFirmwareBundle
 } from './firmware-bundle.mjs';
+import { parseCodecImage } from './codec-image.mjs';
 import { md5 } from './md5.mjs';
 
 export const HELPER_SHA256 = 'f3aad327667b3e419bf4c1c90c1a0206a6d608a2d3633dbf6b54af8dc1796e65';
@@ -436,6 +437,10 @@ export class CskBootloader {
         return this.#write(text, true, options);
     }
 
+    async installCodec(bytes, options = {}) {
+        return this.#write(bytes, false, options, false, true);
+    }
+
     async resetSettings(options = {}) {
         return this.#write(null, false, options, true);
     }
@@ -475,10 +480,16 @@ export class CskBootloader {
             signal,
             progress = () => {}
         },
-        resetting = false
+        resetting = false,
+        installingCodec = false
     ) {
         if (acknowledged !== true) {
             throw new Error('Explicit risk acknowledgement is required before flash erase/write');
+        }
+        if (installingCodec && (!verifyAfterWrite || applicationOnly)) {
+            throw new Error(
+                'Codec installation requires verification and cannot select firmware'
+            );
         }
         if (resetting && (!verifyAfterWrite || applicationOnly)) {
             throw new Error('Settings reset requires verification and cannot select firmware');
@@ -499,7 +510,11 @@ export class CskBootloader {
         try {
             let images;
             let result;
-            if (resetting) {
+            if (installingCodec) {
+                const image = parseCodecImage(text);
+                images = [{ ...image, role: 'codec', sha256: await sha256(image.bytes) }];
+                result = images[0].sha256;
+            } else if (resetting) {
                 const bytes = new Uint8Array(SETTINGS_SIZE).fill(0xff);
                 images = [
                     {

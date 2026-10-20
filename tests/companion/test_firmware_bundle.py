@@ -33,6 +33,7 @@ DTS = '''flash0: flash@18000000 {
     partitions {
         slot0_partition: partition@0 { reg = <0 0x100000>; };
         dsp_firmware: partition@100000 { reg = <0x100000 0x100000>; };
+        codec_partition: partition@200000 { reg = <0x200000 0x100000>; };
         storage_partition: partition@300000 { reg = <0x300000 0x100000>; };
     };
 };
@@ -102,6 +103,7 @@ class BundleChecks(unittest.TestCase):
             ('<0 0x100000>', '<0x1000 0x100000>'),
             ('<0x100000 0x100000>', '<0x200000 0x100000>'),
             ('0x300000 0x100000', '0x300000 0x80000'),
+            ('0x200000 0x100000', '0x200000 0x80000'),
             ('0x1000>', '0x2000>'),
         ):
             (self.files / 'zephyr.dts').write_text(DTS.replace(old, new))

@@ -4,9 +4,7 @@
 #include <errno.h>
 #include <stdio.h>
 #include <string.h>
-#ifdef CONFIG_HT_AMBE_CODEC_BUILTIN
-#include "ambe.h"
-#endif
+
 
 using ht::fusion::Codec;
 static unsigned calls;
@@ -133,40 +131,9 @@ int main() {
     assert(!codec.encode(pcm, bits) && bits[0] == 0);
     assert(!codec.decode(bits, pcm) && pcm[0] == 0 && pcm[159] == 0);
     assert(!codec.init(nullptr));
-#ifdef CONFIG_HT_AMBE_CODEC_BUILTIN
-    assert(codec.init());
-    ambe_encoder *encoder = ambe_encoder_create();
-    ambe_decoder *decoder = ambe_decoder_create();
-    assert(encoder && decoder);
-    ambe_decoder_set_uvquality(decoder, 1);
-    uint8_t expected_bits[49];
-    int16_t actual[160], expected[160];
-    // Identical encoded bits and decoded samples against direct vendor calls,
-    // covering stream history, silence and reset (including uvquality retention).
-    for (unsigned frame = 0; frame < 80; ++frame) {
-        if (frame == 40) {
-            codec.reset();
-            ambe_encoder_reset(encoder);
-            ambe_decoder_reset(decoder);
-        }
-        for (unsigned i = 0; i < 160; ++i) {
-            pcm[i] = frame % 10 ? static_cast<int16_t>((i % 40) * 100 - 2000) : 0;
-        }
-        ambe_frame_info info = {};
-        assert(ambe_encode_bits(encoder, pcm, expected_bits, &info) == 0);
-        assert(codec.encode(pcm, bits));
-        assert(memcmp(bits, expected_bits, sizeof(bits)) == 0);
-        info = {};
-        assert(ambe_decode_bits(decoder, bits, expected, &info) == 0);
-        assert(codec.decode(bits, actual));
-        assert(memcmp(expected, actual, sizeof(actual)) == 0);
-    }
-    ambe_encoder_destroy(encoder);
-    ambe_decoder_destroy(decoder);
-    puts("PASS codec ABI failures, partial capabilities, alignment and exact builtin equivalence");
-#else
-    assert(!ht_ambe_codec_builtin());
+
+    assert(!ht_ambe_codec_provider());
     assert(!codec.init() && codec.error() == -ENODEV);
-    puts("PASS codec ABI with builtin excluded: unavailable safely, no vendor linkage");
-#endif
+    puts("PASS codec ABI validation and absent provider");
+
 }

@@ -89,3 +89,15 @@ F6 follows this preparatory step; no normal-mode integration in this milestone.
 | ID | Status | Deliverable and acceptance | Evidence |
 |---|---|---|---|
 | F7 | DONE | Versioned C AMBE2450 descriptor and adapter with firmware-owned state; isolate vendor dependencies, retain bit-identical built-in audio, optional codec-free build. Metadata RX and reference Tone remain usable without codec; reject microphone TX before RF with clear UI. Validate ABI, memory/capabilities and unavailable behavior; independent review, full paired gate, commit and matching local packages. | Full gate f7-full-gate.log PASS (built-in/codec-free variants,48 render pairs), portable ABI and exact adapter equivalence PASS; independent f7-review.txt clear. Final sanitizer/package identities recorded in state.md at handoff. No loader or flash-layout changes. |
+
+## Optional codec binary installation
+
+Requested scope: install a user-selected codec image through companion firmware
+ tools, using a documented target/ABI/integrity check before writing and again
+before firmware activation. Approved: no bundled voice codec, local image installation with reboot activation,
+no remove option or signatures. Keep checks limited to target/ABI, bounded layout
+and CRC32; preserve installed image during normal updates.
+
+| ID | Status | Deliverable and acceptance | Evidence |
+|---|---|---|---|
+| F8 | DONE | Define an optional codec image contract and verified flash region; companion preview/install and boot-time validation; preserve settings/DSP and installed codec during ordinary updates; safe metadata-only operation when absent or invalid. | Full paired gate f8-full-gate.log PASS (39 native suites, 48 render pairs); f8-sanitizers.log and companion rejection/preservation/readback tests PASS. Independent review clear. Final package identity verification recorded in state.md. Physical codec-image execution remains pending. No hot swapping or automatic downloads. |
